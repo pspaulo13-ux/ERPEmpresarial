@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+
+{% block title %}Contas a Pagar | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Contas a Pagar</h1>
+        <p class="page-subtitle">Notas Fiscais de Entrada, notas avulsas e despesas mensais programadas (água, luz, aluguel) integradas à DRE.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'compras:nova' %}" class="btn btn-secondary">Entrada de NF</a>
+        <a href="{% url 'financeiro:nova_conta_pagar' %}" class="btn btn-primary">+ Lançar Despesa / Conta Programada</a>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Em aberto</div>
+        <div class="kpi-value" style="color: var(--warning);">R$ {{ total_aberto|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Vencidas</div>
+        <div class="kpi-value" style="color: var(--danger);">R$ {{ total_vencido|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Pagas à vista (no ato)</div>
+        <div class="kpi-value" style="color: var(--primary);">R$ {{ total_a_vista|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Total pago</div>
+        <div class="kpi-value" style="color: var(--success);">R$ {{ total_pago|floatformat:2 }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="actions-row" style="margin-bottom: 14px;">
+        <a href="{% url 'financeiro:contas_pagar' %}" class="btn btn-sm {% if not filtro %}btn-primary{% else %}btn-secondary{% endif %}">Todas</a>
+        <a href="?filtro=abertas" class="btn btn-sm {% if filtro == 'abertas' %}btn-primary{% else %}btn-secondary{% endif %}">Em aberto</a>
+        <a href="?filtro=recorrentes" class="btn btn-sm {% if filtro == 'recorrentes' %}btn-primary{% else %}btn-secondary{% endif %}">Programadas / Mensais</a>
+        <a href="?filtro=vencidas" class="btn btn-sm {% if filtro == 'vencidas' %}btn-primary{% else %}btn-secondary{% endif %}">Vencidas</a>
+        <a href="?filtro=a_vista" class="btn btn-sm {% if filtro == 'a_vista' %}btn-primary{% else %}btn-secondary{% endif %}">Pagas à vista</a>
+        <a href="?filtro=pagas" class="btn btn-sm {% if filtro == 'pagas' %}btn-primary{% else %}btn-secondary{% endif %}">Todas pagas</a>
+        <a href="?filtro=canceladas" class="btn btn-sm {% if filtro == 'canceladas' %}btn-primary{% else %}btn-secondary{% endif %}">Canceladas</a>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Descrição / Categoria</th>
+                    <th>Fornecedor</th>
+                    <th>Origem</th>
+                    <th>Vencimento / Programado</th>
+                    <th>Pagamento</th>
+                    <th>Status</th>
+                    <th class="text-right">Valor</th>
+                    <th class="text-right">Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for conta in contas %}
+                <tr>
+                    <td>
+                        <strong>{{ conta.descricao }}</strong>
+                        <div class="muted">
+                            {{ conta.get_categoria_display }}
+                            {% if conta.documento_referencia %}· Doc: {{ conta.documento_referencia }}{% endif %}
+                            {% if conta.total_parcelas > 1 %}
+                                · {% if conta.recorrente %}Mês {{ conta.parcela_label }}{% else %}Parcela {{ conta.parcela_label }}{% endif %}
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td>{{ conta.fornecedor.nome|default:"-" }}</td>
+                    <td>
+                        {% if conta.nota_fiscal_entrada %}
+                        <a href="{% url 'compras:detalhe' conta.nota_fiscal_entrada.pk %}" class="badge badge-info" style="text-decoration: none;">
+                            {{ conta.nota_fiscal_entrada.documento_referencia }}
+                        </a>
+                        {% elif conta.recorrente %}
+                        <span class="badge badge-info">Mensal programada</span>
+                        {% else %}
+                        <span class="badge badge-warning">Avulsa</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div>Venc.: <strong>{{ conta.data_vencimento|date:"d/m/Y" }}</strong></div>
+                        {% if conta.data_pagamento_programado %}
+                        <div class="muted">Prog.: {{ conta.data_pagamento_programado|date:"d/m/Y" }}</div>
+                        {% endif %}
+                        {% if conta.esta_vencida %}
+                        <div class="badge badge-danger" style="margin-top: 2px;">Vencida</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ conta.get_forma_pagamento_display }}
+                        {% if conta.data_pagamento %}
+                        <div class="muted">Pago em {{ conta.data_pagamento|date:"d/m/Y" }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if conta.status == "PAGA" %}
+                            {% if conta.pago_a_vista %}
+                            <span class="badge badge-success">Pago à vista (no ato)</span>
+                            {% else %}
+                            <span class="badge badge-success">Paga</span>
+                            {% endif %}
+                        {% elif conta.status == "CANCELADA" %}
+                        <span class="badge badge-danger">Cancelada</span>
+                        {% else %}
+                        <span class="badge badge-warning">Em aberto</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right"><strong>R$ {{ conta.valor|floatformat:2 }}</strong></td>
+                    <td class="text-right">
+                        <div class="actions-row" style="justify-content: flex-end;">
+                            {% if conta.status == "ABERTA" %}
+                            <a href="{% url 'financeiro:editar_conta' conta.pk %}" class="btn btn-secondary btn-sm">Ajustar</a>
+                            <form method="post" action="{% url 'financeiro:baixar_conta' conta.pk %}" style="margin: 0;">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-success btn-sm">Pagar</button>
+                            </form>
+                            {% endif %}
+                            {% if conta.status != "CANCELADA" and not conta.nota_fiscal_entrada %}
+                            <form method="post" action="{% url 'financeiro:cancelar_conta' conta.pk %}" style="margin: 0;" onsubmit="return confirm('Confirma o cancelamento deste lançamento?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-danger btn-sm">Cancelar</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhum lançamento encontrado no Contas a Pagar.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

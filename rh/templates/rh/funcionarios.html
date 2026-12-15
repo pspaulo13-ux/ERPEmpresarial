@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}Funcionários (RH) | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Recursos Humanos — Funcionários</h1>
+        <p class="page-subtitle">Cadastre a equipe com salário base, horário de trabalho e setor (Administrativo, Operacional, Comercial, etc.).</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'rh:locais' %}" class="btn btn-success">App Ponto (GPS / Locais)</a>
+        <a href="{% url 'rh:relogio' %}" class="btn btn-secondary">Relógio de Ponto</a>
+        <a href="{% url 'rh:biometria' %}" class="btn btn-secondary">Biometria USB</a>
+        <a href="{% url 'rh:ponto_lista' %}" class="btn btn-secondary">Folha de Ponto</a>
+        <a href="{% url 'rh:lancamentos' %}" class="btn btn-primary">Folha, 13º e Encargos (FGTS)</a>
+        <a href="{% url 'contabil:dre' %}" class="btn btn-secondary">Ver DRE</a>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Funcionários Ativos</div>
+        <div class="kpi-value">{{ qtd_ativos }}</div>
+        <div class="muted" style="margin-top: 4px;">Adm/Fin: {{ qtd_adm }} · Oper./Comercial/Log: {{ qtd_operacional }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Folha Base Mensal</div>
+        <div class="kpi-value" style="color: var(--primary);">R$ {{ folha_base_total|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">FGTS Mensal Estimado (8%)</div>
+        <div class="kpi-value" style="color: var(--warning);">R$ {{ fgts_estimado_total|floatformat:2 }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Cadastrar Novo Funcionário</h2>
+    <form method="post">
+        {% csrf_token %}
+        <div class="grid grid-4" style="margin-bottom: 14px;">
+            <div style="grid-column: span 2;">
+                <label for="id_nome">Nome completo *</label>
+                <input type="text" name="nome" id="id_nome" placeholder="Ex.: Ana Paula Souza" required>
+            </div>
+            <div>
+                <label for="id_cpf">CPF *</label>
+                <input type="text" name="cpf" id="id_cpf" placeholder="000.000.000-00" required>
+            </div>
+            <div>
+                <label for="id_cargo">Cargo / Função *</label>
+                <input type="text" name="cargo" id="id_cargo" placeholder="Ex.: Operador de Caixa, Aux. Adm" required>
+            </div>
+            <div>
+                <label for="id_setor">Setor / Área da empresa *</label>
+                <select name="setor" id="id_setor">
+                    {% for codigo, rotulo in setor_choices %}
+                    <option value="{{ codigo }}">{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="id_salario">Salário base (R$) *</label>
+                <input type="number" name="salario_base" id="id_salario" min="0.01" step="0.01" placeholder="2500.00" required>
+            </div>
+            <div>
+                <label for="id_ent">Horário entrada</label>
+                <input type="time" name="horario_entrada" id="id_ent" value="08:00">
+            </div>
+            <div>
+                <label for="id_sai">Horário saída</label>
+                <input type="time" name="horario_saida" id="id_sai" value="17:00">
+            </div>
+            <div>
+                <label for="id_carga">Carga semanal (h)</label>
+                <input type="number" name="carga_horaria_semanal" id="id_carga" value="44" min="1" max="60">
+            </div>
+            <div>
+                <label for="id_escala">Escala / Obs. horário</label>
+                <input type="text" name="escala_trabalho" id="id_escala" placeholder="Ex.: Seg a Sex (1h almoço)">
+            </div>
+            <div>
+                <label for="id_adm">Data de admissão</label>
+                <input type="date" name="data_admissao" id="id_adm" value="{{ hoje_iso }}">
+            </div>
+            <div>
+                <label for="id_pix">Chave PIX (opcional)</label>
+                <input type="text" name="chave_pix" id="id_pix" placeholder="CPF, e-mail ou telefone">
+            </div>
+            <div>
+                <label for="id_pin">PIN Relógio Balcão (opcional)</label>
+                <input type="text" name="pin_ponto" id="id_pin" maxlength="10" placeholder="Ex.: 1020 (opcional)">
+            </div>
+            <div>
+                <label for="id_senha_app">Senha de acesso ao App *</label>
+                <input type="password" name="senha_app" id="id_senha_app" minlength="4" placeholder="Mínimo 4 caracteres" autocomplete="new-password" required>
+            </div>
+            <div>
+                <label for="id_conf_senha_app">Confirmar senha do App *</label>
+                <input type="password" name="confirmar_senha_app" id="id_conf_senha_app" minlength="4" placeholder="Repita a senha do App" autocomplete="new-password" required>
+            </div>
+        </div>
+        <div class="actions-row" style="justify-content: flex-end;">
+            <button type="submit" class="btn btn-success">+ Cadastrar funcionário</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="actions-row" style="margin-bottom: 14px;">
+        <a href="{% url 'rh:funcionarios' %}" class="btn btn-sm {% if not setor_filtro %}btn-primary{% else %}btn-secondary{% endif %}">Todos os setores</a>
+        {% for codigo, rotulo in setor_choices %}
+        <a href="?setor={{ codigo }}" class="btn btn-sm {% if setor_filtro == codigo %}btn-primary{% else %}btn-secondary{% endif %}">{{ rotulo }}</a>
+        {% endfor %}
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Funcionário / Cargo</th>
+                    <th>Setor (Área)</th>
+                    <th>Horário / Escala</th>
+                    <th class="text-right">Salário Base</th>
+                    <th class="text-right">FGTS (8%)</th>
+                    <th>Status</th>
+                    <th class="text-right">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in funcionarios %}
+                <tr>
+                    <td>
+                        <strong>{{ f.nome }}</strong>
+                        <div class="muted">{{ f.cargo }} · CPF: {{ f.cpf }}</div>
+                    </td>
+                    <td>
+                        <span class="badge {% if f.setor == 'ADM' or f.setor == 'FINANCEIRO' %}badge-info{% else %}badge-warning{% endif %}">
+                            {{ f.get_setor_display }}
+                        </span>
+                    </td>
+                    <td>
+                        <div>{{ f.horario_formatado }}</div>
+                        {% if f.escala_trabalho %}<div class="muted">{{ f.escala_trabalho }}</div>{% endif %}
+                    </td>
+                    <td class="text-right"><strong>R$ {{ f.salario_base|floatformat:2 }}</strong></td>
+                    <td class="text-right muted">R$ {{ f.fgts_mensal_estimado|floatformat:2 }}</td>
+                    <td>
+                        {% if f.ativo %}
+                        <span class="badge badge-success">Ativo</span>
+                        {% else %}
+                        <span class="badge badge-danger">Inativo</span>
+                        {% endif %}
+                        {% if f.possui_senha_app %}
+                        <div class="muted" style="font-size: 0.76rem; margin-top: 3px;">App: Senha ativa</div>
+                        {% else %}
+                        <div style="font-size: 0.76rem; margin-top: 3px; color: var(--warning);">App: Sem senha</div>
+                        {% endif %}
+                    </td>
+                    <td class="text-right">
+                        <a href="{% url 'rh:editar_funcionario' f.pk %}" class="btn btn-secondary btn-sm">Editar</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhum funcionário cadastrado ainda.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

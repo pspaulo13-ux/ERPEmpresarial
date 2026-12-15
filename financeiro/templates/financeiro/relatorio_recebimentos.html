@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+
+{% block title %}Fechamento de Caixa / Recebimentos do Dia | ERP Empresarial{% endblock %}
+
+{% block extra_head %}
+<style>
+    @media print {
+        .navbar, .no-print { display: none !important; }
+        body { background: #fff; }
+        .card { box-shadow: none; border: 1px solid #ccc; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Fechamento de Caixa &amp; Recebimentos de Vendas</h1>
+        <p class="page-subtitle">
+            {% if relatorio.eh_dia_unico %}
+                Referência: <strong>{{ relatorio.data_inicio|date:"d/m/Y" }}</strong>
+            {% else %}
+                Período: <strong>{{ relatorio.data_inicio|date:"d/m/Y" }}</strong> a <strong>{{ relatorio.data_fim|date:"d/m/Y" }}</strong>
+            {% endif %}
+            · Consolidado do PDV integrado ao Financeiro
+        </p>
+    </div>
+    <div class="actions-row no-print">
+        <a href="{% url 'vendas:nova' %}" class="btn btn-primary">+ Nova Venda (PDV)</a>
+        <a href="{% url 'financeiro:contas_receber' %}" class="btn btn-secondary">Contas a Receber</a>
+        <button type="button" class="btn btn-secondary" onclick="window.print()">Imprimir / PDF</button>
+    </div>
+</div>
+
+<div class="card no-print">
+    <div class="actions-row" style="margin-bottom: 12px;">
+        <a href="{% url 'financeiro:relatorio_diario' %}" class="btn btn-sm {% if not atalho and relatorio.eh_dia_unico and data_inicio_iso == hoje_iso %}btn-primary{% else %}btn-secondary{% endif %}">Hoje</a>
+        <a href="?periodo=ontem" class="btn btn-sm {% if atalho == 'ontem' %}btn-primary{% else %}btn-secondary{% endif %}">Ontem</a>
+        <a href="?periodo=7dias" class="btn btn-sm {% if atalho == '7dias' %}btn-primary{% else %}btn-secondary{% endif %}">Últimos 7 dias</a>
+        <a href="?periodo=mes" class="btn btn-sm {% if atalho == 'mes' %}btn-primary{% else %}btn-secondary{% endif %}">Mês atual</a>
+    </div>
+
+    <form method="get" class="grid grid-3" style="align-items: end;">
+        <div>
+            <label for="id_data_inicio">Data inicial</label>
+            <input type="date" name="data_inicio" id="id_data_inicio" value="{{ data_inicio_iso }}" required>
+        </div>
+        <div>
+            <label for="id_data_fim">Data final</label>
+            <input type="date" name="data_fim" id="id_data_fim" value="{{ data_fim_iso }}" required>
+        </div>
+        <div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Consultar período</button>
+        </div>
+    </form>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Total Recebido no Período (Caixa/Banco)</div>
+        <div class="kpi-value" style="color: var(--success);">R$ {{ relatorio.total_recebido|floatformat:2 }}</div>
+        <div class="muted" style="margin-top: 4px;">
+            À vista: R$ {{ relatorio.total_recebido_a_vista|floatformat:2 }}
+            {% if relatorio.total_recebido_baixas_anteriores %}
+            · Baixas a prazo: R$ {{ relatorio.total_recebido_baixas_anteriores|floatformat:2 }}
+            {% endif %}
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Total Vendido no PDV</div>
+        <div class="kpi-value" style="color: var(--primary);">R$ {{ relatorio.total_vendido|floatformat:2 }}</div>
+        <div class="muted" style="margin-top: 4px;">{{ relatorio.qtd_vendas }} venda(s) · Ticket médio: R$ {{ relatorio.ticket_medio|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">A Receber (Crédito / A Prazo)</div>
+        <div class="kpi-value" style="color: var(--warning);">R$ {{ relatorio.total_a_receber_periodo|floatformat:2 }}</div>
+        <div class="muted" style="margin-top: 4px;">Vendas do período com recebimento futuro</div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Resumo por Forma de Pagamento (PIX, Dinheiro, Débito, Crédito)</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Forma de Pagamento</th>
+                    <th class="text-right">Qtd. Vendas</th>
+                    <th class="text-right">Vendido no Período</th>
+                    <th class="text-right">Recebido no Período (Caixa)</th>
+                    <th class="text-right">A Receber (Futuro)</th>
+                    <th class="text-right">% das Vendas</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in relatorio.por_forma %}
+                <tr>
+                    <td><strong>{{ item.rotulo }}</strong></td>
+                    <td class="text-right">{{ item.qtd_vendas }}</td>
+                    <td class="text-right">R$ {{ item.total_vendido|floatformat:2 }}</td>
+                    <td class="text-right" style="color: var(--success); font-weight: 700;">
+                        R$ {{ item.total_recebido|floatformat:2 }}
+                    </td>
+                    <td class="text-right" style="color: var(--warning);">
+                        R$ {{ item.total_a_receber|floatformat:2 }}
+                    </td>
+                    <td class="text-right muted">{{ item.pct_vendido|floatformat:2 }}%</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr style="background: var(--surface-alt); font-weight: 700;">
+                    <td>TOTAL GERAL</td>
+                    <td class="text-right">{{ relatorio.qtd_vendas }}</td>
+                    <td class="text-right">R$ {{ relatorio.total_vendido|floatformat:2 }}</td>
+                    <td class="text-right" style="color: var(--success);">R$ {{ relatorio.total_recebido|floatformat:2 }}</td>
+                    <td class="text-right" style="color: var(--warning);">R$ {{ relatorio.total_a_receber_periodo|floatformat:2 }}</td>
+                    <td class="text-right">100,00%</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Detalhamento das Vendas do Período</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Venda / Documento</th>
+                    <th>Data</th>
+                    <th>Cliente</th>
+                    <th>Forma</th>
+                    <th>Situação no Financeiro</th>
+                    <th class="text-right">Valor</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in relatorio.contas_emitidas %}
+                <tr>
+                    <td>
+                        {% if c.venda %}
+                        <a href="{% url 'vendas:detalhe' c.venda.pk %}" style="font-weight: 600; color: var(--primary); text-decoration: none;">
+                            Venda #{{ c.venda.pk }}
+                        </a>
+                        {% else %}
+                        <strong>{{ c.documento_referencia|default:c.descricao }}</strong>
+                        {% endif %}
+                    </td>
+                    <td>{{ c.criado_em|date:"d/m/Y H:i" }}</td>
+                    <td>{{ c.cliente.nome|default:"Consumidor final" }}</td>
+                    <td><strong>{{ c.get_forma_pagamento_display }}</strong></td>
+                    <td>
+                        {% if c.status == "RECEBIDA" %}
+                        <span class="badge badge-success">Recebido no ato ({{ c.data_recebimento|date:"d/m/Y" }})</span>
+                        {% else %}
+                        <span class="badge badge-warning">A receber (venc. {{ c.data_vencimento|date:"d/m/Y" }})</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right"><strong>R$ {{ c.valor|floatformat:2 }}</strong></td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="muted" style="text-align: center; padding: 20px;">
+                        Nenhuma venda registrada neste período.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

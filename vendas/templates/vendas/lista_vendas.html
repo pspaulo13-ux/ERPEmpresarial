@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Vendas | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Vendas</h1>
+        <p class="page-subtitle">Histórico de vendas integradas com baixa automática de estoque.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'financeiro:relatorio_diario' %}" class="btn btn-secondary">Caixa / Recebimentos do Dia</a>
+        <a href="{% url 'vendas:nova' %}" class="btn btn-primary">+ Nova Venda (PDV)</a>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Vendas finalizadas (exibidas)</div>
+        <div class="kpi-value">{{ qtd_finalizadas }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Faturamento finalizado</div>
+        <div class="kpi-value">R$ {{ faturamento_total|floatformat:2 }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="actions-row" style="margin-bottom: 14px;">
+        <a href="{% url 'vendas:lista' %}" class="btn btn-sm {% if not status_filtro %}btn-primary{% else %}btn-secondary{% endif %}">Todas</a>
+        {% for codigo, rotulo in status_choices %}
+        <a href="?status={{ codigo }}" class="btn btn-sm {% if status_filtro == codigo %}btn-primary{% else %}btn-secondary{% endif %}">{{ rotulo }}</a>
+        {% endfor %}
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Data</th>
+                    <th>Cliente</th>
+                    <th>Pagamento</th>
+                    <th>Status</th>
+                    <th class="text-right">Total</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for venda in vendas %}
+                <tr>
+                    <td><strong>#{{ venda.pk }}</strong></td>
+                    <td>{{ venda.criado_em|date:"d/m/Y H:i" }}</td>
+                    <td>{{ venda.cliente.nome|default:"Consumidor final" }}</td>
+                    <td>{{ venda.get_forma_pagamento_display }}</td>
+                    <td>
+                        {% if venda.status == "FINALIZADA" %}
+                        <span class="badge badge-success">{{ venda.get_status_display }}</span>
+                        {% elif venda.status == "CANCELADA" %}
+                        <span class="badge badge-danger">{{ venda.get_status_display }}</span>
+                        {% else %}
+                        <span class="badge badge-warning">{{ venda.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right"><strong>R$ {{ venda.valor_total|floatformat:2 }}</strong></td>
+                    <td class="text-right">
+                        <a href="{% url 'vendas:detalhe' venda.pk %}" class="btn btn-secondary btn-sm">Detalhes</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhuma venda registrada ainda.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

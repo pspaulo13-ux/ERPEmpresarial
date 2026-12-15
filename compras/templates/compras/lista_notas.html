@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block title %}Notas Fiscais de Entrada | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Notas Fiscais de Entrada</h1>
+        <p class="page-subtitle">Entradas de mercadorias e notas avulsas integradas ao Estoque e ao Contas a Pagar.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'financeiro:contas_pagar' %}" class="btn btn-secondary">Contas a Pagar</a>
+        <a href="{% url 'compras:nova' %}" class="btn btn-primary">+ Nova Entrada / Nota Avulsa</a>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Notas lançadas (exibidas)</div>
+        <div class="kpi-value">{{ qtd_lancadas }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Total em notas lançadas</div>
+        <div class="kpi-value">R$ {{ total_compras|floatformat:2 }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="actions-row" style="margin-bottom: 14px;">
+        <a href="{% url 'compras:lista' %}" class="btn btn-sm {% if not status_filtro and not tipo_filtro %}btn-primary{% else %}btn-secondary{% endif %}">Todas</a>
+        {% for codigo, rotulo in status_choices %}
+        <a href="?status={{ codigo }}" class="btn btn-sm {% if status_filtro == codigo %}btn-primary{% else %}btn-secondary{% endif %}">{{ rotulo }}</a>
+        {% endfor %}
+        <a href="?tipo=AVULSA" class="btn btn-sm {% if tipo_filtro == 'AVULSA' %}btn-primary{% else %}btn-secondary{% endif %}">Somente Avulsas</a>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>NF / Série</th>
+                    <th>Tipo</th>
+                    <th>Fornecedor / Descrição</th>
+                    <th>Pagamento</th>
+                    <th>Emissão</th>
+                    <th>Status</th>
+                    <th class="text-right">Total</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for nota in notas %}
+                <tr>
+                    <td><strong>{{ nota.numero }}/{{ nota.serie }}</strong></td>
+                    <td>
+                        {% if nota.tipo_nota == "AVULSA" %}
+                        <span class="badge badge-warning">Nota Avulsa</span>
+                        {% else %}
+                        <span class="badge badge-info">Compra + Estoque</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ nota.fornecedor.nome|default:nota.descricao_avulsa|default:"Nota avulsa" }}</td>
+                    <td>
+                        {% if nota.condicao_pagamento == "A_VISTA" %}
+                        <span class="badge badge-success">À vista (no ato)</span>
+                        {% else %}
+                        <span class="muted">A prazo ({{ nota.quantidade_parcelas }}x)</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ nota.data_emissao|date:"d/m/Y" }}</td>
+                    <td>
+                        {% if nota.status == "LANCADA" %}
+                        <span class="badge badge-success">{{ nota.get_status_display }}</span>
+                        {% elif nota.status == "CANCELADA" %}
+                        <span class="badge badge-danger">{{ nota.get_status_display }}</span>
+                        {% else %}
+                        <span class="badge badge-warning">{{ nota.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right"><strong>R$ {{ nota.valor_total|floatformat:2 }}</strong></td>
+                    <td class="text-right">
+                        <a href="{% url 'compras:detalhe' nota.pk %}" class="btn btn-secondary btn-sm">Detalhes</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhuma nota fiscal registrada ainda.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

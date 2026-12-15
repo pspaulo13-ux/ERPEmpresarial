@@ -1,0 +1,68 @@
+{% extends "rh/app_ponto/base_app.html" %}
+
+{% block title %}Meus Comprovantes | Meu Ponto{% endblock %}
+
+{% block extra_head %}
+<style>
+    .comp-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--border);
+    }
+    .comp-item:last-child { border-bottom: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="app-card">
+    <h2>Meus Comprovantes de Ponto</h2>
+    <form method="get" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end;">
+        <div>
+            <label for="id_mes">Mês</label>
+            <select name="mes" id="id_mes">
+                {% for num, sigla, nome in meses_choices %}
+                <option value="{{ num }}" {% if num == mes_sel %}selected{% endif %}>{{ nome }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="id_ano">Ano</label>
+            <select name="ano" id="id_ano">
+                {% for a in anos_disponiveis %}
+                <option value="{{ a }}" {% if a == ano_sel %}selected{% endif %}>{{ a }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Filtrar</button>
+    </form>
+</div>
+
+<div class="app-card">
+    <h2>Registros ({{ batidas|length }})</h2>
+    {% for b in batidas %}
+    <div class="comp-item">
+        <div>
+            <div>
+                <strong>{{ b.data_hora|date:"d/m/Y H:i:s" }}</strong>
+                <span class="badge {% if b.tipo == 'ENTRADA' or b.tipo == 'RETORNO_INTERVALO' %}badge-ok{% else %}badge-info{% endif %}">
+                    {{ b.get_tipo_display }}
+                </span>
+            </div>
+            <div class="muted" style="font-size: 0.8rem; margin-top: 3px;">
+                NSR <code>{{ b.nsr_formatado }}</code> · {{ b.get_metodo_validacao_display }}
+                {% if b.local_trabalho %} · {{ b.local_trabalho.nome }}{% endif %}
+                {% if b.distancia_empresa_metros is not None %} ({{ b.distancia_empresa_metros|floatformat:0 }}m){% endif %}
+            </div>
+        </div>
+        <a href="{% url 'rh:app_ponto_comprovante_detalhe' b.pk %}" class="btn btn-secondary btn-sm">Abrir</a>
+    </div>
+    {% empty %}
+    <p class="muted" style="text-align: center; padding: 18px 0; margin: 0;">
+        Nenhum comprovante registrado nesta competência.
+    </p>
+    {% endfor %}
+</div>
+{% endblock %}

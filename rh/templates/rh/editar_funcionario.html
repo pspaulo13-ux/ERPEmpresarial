@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block title %}Editar Funcionário | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Editar Funcionário</h1>
+        <p class="page-subtitle">{{ funcionario.nome }} · {{ funcionario.cargo }}</p>
+    </div>
+    <a href="{% url 'rh:funcionarios' %}" class="btn btn-secondary">Voltar</a>
+</div>
+
+<form method="post" class="card">
+    {% csrf_token %}
+    <div class="grid grid-3" style="margin-bottom: 16px;">
+        <div style="grid-column: span 2;">
+            <label for="id_nome">Nome completo *</label>
+            <input type="text" name="nome" id="id_nome" value="{{ funcionario.nome }}" required>
+        </div>
+        <div>
+            <label for="id_cpf">CPF *</label>
+            <input type="text" name="cpf" id="id_cpf" value="{{ funcionario.cpf }}" required>
+        </div>
+        <div>
+            <label for="id_cargo">Cargo *</label>
+            <input type="text" name="cargo" id="id_cargo" value="{{ funcionario.cargo }}" required>
+        </div>
+        <div>
+            <label for="id_setor">Setor / Área da empresa *</label>
+            <select name="setor" id="id_setor">
+                {% for codigo, rotulo in setor_choices %}
+                <option value="{{ codigo }}" {% if funcionario.setor == codigo %}selected{% endif %}>{{ rotulo }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="id_sal">Salário base (R$) *</label>
+            <input type="number" name="salario_base" id="id_sal" value="{{ funcionario.salario_base|stringformat:'.2f' }}" min="0.01" step="0.01" required>
+        </div>
+        <div>
+            <label for="id_ent">Horário entrada</label>
+            <input type="time" name="horario_entrada" id="id_ent" value="{{ funcionario.horario_entrada|time:'H:i' }}">
+        </div>
+        <div>
+            <label for="id_sai">Horário saída</label>
+            <input type="time" name="horario_saida" id="id_sai" value="{{ funcionario.horario_saida|time:'H:i' }}">
+        </div>
+        <div>
+            <label for="id_carga">Carga semanal (h)</label>
+            <input type="number" name="carga_horaria_semanal" id="id_carga" value="{{ funcionario.carga_horaria_semanal }}" min="1" max="60">
+        </div>
+        <div>
+            <label for="id_escala">Escala / Obs. horário</label>
+            <input type="text" name="escala_trabalho" id="id_escala" value="{{ funcionario.escala_trabalho }}">
+        </div>
+        <div>
+            <label for="id_pix">Chave PIX</label>
+            <input type="text" name="chave_pix" id="id_pix" value="{{ funcionario.chave_pix }}">
+        </div>
+        <div>
+            <label for="id_pin">PIN Relógio Balcão (opcional)</label>
+            <input type="text" name="pin_ponto" id="id_pin" maxlength="10" value="{{ funcionario.pin_ponto }}">
+        </div>
+        <div>
+            <label for="id_dem">Data de demissão (se houver)</label>
+            <input type="date" name="data_demissao" id="id_dem" value="{{ funcionario.data_demissao|date:'Y-m-d' }}">
+        </div>
+    </div>
+
+    <div style="padding: 14px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <strong>Acesso ao App Meu Ponto (CPF + Senha)</strong>
+            {% if funcionario.possui_senha_app %}
+            <span class="badge badge-success">Senha cadastrada</span>
+            {% else %}
+            <span class="badge badge-warning">Sem senha — defina abaixo para liberar o App</span>
+            {% endif %}
+        </div>
+        <div class="grid grid-2">
+            <div>
+                <label for="id_nova_senha_app">{% if funcionario.possui_senha_app %}Nova senha do App (opcional){% else %}Criar senha de acesso ao App{% endif %}</label>
+                <input type="password" name="nova_senha_app" id="id_nova_senha_app" minlength="4" placeholder="Deixe em branco para manter a atual" autocomplete="new-password">
+            </div>
+            <div>
+                <label for="id_conf_nova_senha_app">Confirmar nova senha do App</label>
+                <input type="password" name="confirmar_nova_senha_app" id="id_conf_nova_senha_app" minlength="4" placeholder="Repita a nova senha" autocomplete="new-password">
+            </div>
+        </div>
+    </div>
+
+    <div class="actions-row" style="justify-content: space-between;">
+        <label style="display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer;">
+            <input type="checkbox" name="ativo" {% if funcionario.ativo %}checked{% endif %}> Funcionário ativo
+        </label>
+        <div class="actions-row">
+            <a href="{% url 'rh:funcionarios' %}" class="btn btn-secondary">Cancelar</a>
+            <button type="submit" class="btn btn-success">Salvar alterações</button>
+        </div>
+    </div>
+</form>
+{% endblock %}

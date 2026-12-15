@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Plano de Contas | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Plano de Contas</h1>
+        <p class="page-subtitle">Estrutura contábil utilizada automaticamente pelo ERP para apuração da DRE.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'contabil:dre' %}" class="btn btn-primary">Ver DRE</a>
+        <a href="{% url 'contabil:lancamentos' %}" class="btn btn-secondary">Livro Diário</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Código</th>
+                    <th>Nome da conta</th>
+                    <th>Tipo</th>
+                    <th>Natureza</th>
+                    <th>Grupo na DRE</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for conta in contas %}
+                <tr>
+                    <td><strong>{{ conta.codigo }}</strong></td>
+                    <td>{{ conta.nome }}</td>
+                    <td>{{ conta.get_tipo_display }}</td>
+                    <td>{{ conta.get_natureza_display }}</td>
+                    <td>
+                        {% if conta.grupo_dre == "NAO_APLICA" %}
+                        <span class="muted">{{ conta.get_grupo_dre_display }}</span>
+                        {% else %}
+                        <span class="badge badge-info">{{ conta.get_grupo_dre_display }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

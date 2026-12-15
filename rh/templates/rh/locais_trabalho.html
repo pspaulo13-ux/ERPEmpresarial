@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+
+{% block title %}App Meu Ponto — Localização da Empresa (GPS) | RH | ERP{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>App Meu Ponto — Localização da Empresa (GPS)</h1>
+        <p class="page-subtitle">Cadastre as coordenadas e o raio permitido para que os funcionários batam o ponto pelo celular somente quando estiverem na empresa.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'rh:app_ponto_home' %}" target="_blank" class="btn btn-success">Abrir App do Funcionário</a>
+        <a href="{% url 'rh:relogio' %}" class="btn btn-secondary">Relógio de Ponto</a>
+        <a href="{% url 'rh:funcionarios' %}" class="btn btn-secondary">Funcionários / PINs</a>
+    </div>
+</div>
+
+<div class="card" style="background: #f0fdf4; border: 1px solid #86efac;">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+        <div>
+            <strong style="color: var(--success); font-size: 1rem;">Link do App Instalável (Android e iPhone)</strong>
+            <div class="muted" style="margin-top: 2px;">
+                Envie este link para os funcionários cadastrados. Eles entram exclusivamente com <strong>CPF + Senha do App</strong> (criada no cadastro de funcionários) e podem tocar em <em>"Adicionar à tela inicial"</em> para instalar como aplicativo.
+            </div>
+            <div style="margin-top: 6px;">
+                <code id="link-app-ponto" style="font-size: 0.95rem; background: #fff; padding: 4px 8px; border-radius: 6px; border: 1px solid #bbf7d0;">{{ app_url }}</code>
+            </div>
+        </div>
+        <div class="actions-row">
+            <button type="button" id="btn-copiar-link" class="btn btn-primary btn-sm">Copiar Link do App</button>
+            <a href="{% url 'rh:app_ponto_login' %}" target="_blank" class="btn btn-secondary btn-sm">Testar Login do Funcionário</a>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="actions-row" style="justify-content: space-between; margin-bottom: 12px;">
+        <h2 style="margin: 0;">Cadastrar Novo Local / Unidade da Empresa</h2>
+        <button type="button" id="btn-capturar-gps" class="btn btn-primary btn-sm">
+            Capturar Minha Localização Atual (GPS)
+        </button>
+    </div>
+    <p id="status-gps-form" class="muted" style="margin-top: 0; font-size: 0.88rem;">
+        Clique no botão acima estando na empresa (ou copie Latitude/Longitude do Google Maps clicando com o botão direito no endereço).
+    </p>
+
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="criar">
+        <div class="grid grid-4" style="margin-bottom: 14px;">
+            <div style="grid-column: span 2;">
+                <label for="id_nome_local">Nome do local / unidade *</label>
+                <input type="text" name="nome" id="id_nome_local" placeholder="Ex.: Matriz / Loja Centro" required>
+            </div>
+            <div style="grid-column: span 2;">
+                <label for="id_end_local">Endereço (opcional)</label>
+                <input type="text" name="endereco" id="id_end_local" placeholder="Ex.: Av. Paulista, 1000 - São Paulo/SP">
+            </div>
+            <div>
+                <label for="id_lat">Latitude *</label>
+                <input type="text" name="latitude" id="id_lat" placeholder="-23.550520" required>
+            </div>
+            <div>
+                <label for="id_lon">Longitude *</label>
+                <input type="text" name="longitude" id="id_lon" placeholder="-46.633308" required>
+            </div>
+            <div>
+                <label for="id_raio">Raio permitido (metros) *</label>
+                <input type="number" name="raio_metros" id="id_raio" value="150" min="10" max="5000" required>
+            </div>
+            <div>
+                <label for="id_ips">IPs do Wi-Fi da empresa (opcional)</label>
+                <input type="text" name="ips_wifi_autorizados" id="id_ips" placeholder="Ex.: {{ ip_atual }}">
+                {% if ip_atual %}
+                <div class="muted" style="font-size: 0.78rem; margin-top: 2px;">Seu IP atual: <code>{{ ip_atual }}</code></div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="actions-row" style="justify-content: space-between; align-items: center;">
+            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; margin: 0;">
+                <input type="checkbox" name="exigir_selfie" style="width: auto;">
+                <span>Exigir selfie do funcionário ao bater o ponto neste local</span>
+            </label>
+            <button type="submit" class="btn btn-success">+ Salvar Local da Empresa</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Locais Autorizados ({{ locais|length }})</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Local / Endereço</th>
+                    <th>Coordenadas (Lat, Lon)</th>
+                    <th>Raio</th>
+                    <th>Regras Extras</th>
+                    <th>Status</th>
+                    <th class="text-right">Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in locais %}
+                <tr>
+                    <td>
+                        <strong>{{ l.nome }}</strong>
+                        {% if l.endereco %}<div class="muted">{{ l.endereco }}</div>{% endif %}
+                    </td>
+                    <td><code>{{ l.latitude }}, {{ l.longitude }}</code></td>
+                    <td><strong>{{ l.raio_metros }} m</strong></td>
+                    <td>
+                        {% if l.exigir_selfie %}
+                        <span class="badge badge-info">Selfie obrigatória</span>
+                        {% else %}
+                        <span class="muted">Selfie opcional</span>
+                        {% endif %}
+                        {% if l.ips_wifi_autorizados %}
+                        <div class="muted" style="font-size: 0.8rem; margin-top: 2px;">Wi-Fi IP: <code>{{ l.ips_wifi_autorizados }}</code></div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if l.ativo %}
+                        <span class="badge badge-success">Ativo</span>
+                        {% else %}
+                        <span class="badge badge-danger">Inativo</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right">
+                        <form method="post" style="display: inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="acao" value="alternar">
+                            <input type="hidden" name="local_id" value="{{ l.pk }}">
+                            <button type="submit" class="btn btn-secondary btn-sm">
+                                {% if l.ativo %}Desativar{% else %}Ativar{% endif %}
+                            </button>
+                        </form>
+                        <form method="post" action="{% url 'rh:excluir_local' l.pk %}" style="display: inline;" onsubmit="return confirm('Remover o local {{ l.nome }}?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-danger btn-sm">Excluir</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhum local cadastrado ainda. Cadastre pelo menos um local da empresa para liberar a batida por GPS no App.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const btnCopiar = document.getElementById("btn-copiar-link");
+    if (btnCopiar) {
+        btnCopiar.addEventListener("click", async function () {
+            const url = document.getElementById("link-app-ponto").textContent.trim();
+            try {
+                await navigator.clipboard.writeText(url);
+                btnCopiar.textContent = "Link Copiado!";
+                setTimeout(() => { btnCopiar.textContent = "Copiar Link do App"; }, 2000);
+            } catch (e) {
+                prompt("Copie o link do App Meu Ponto:", url);
+            }
+        });
+    }
+
+    const btnGps = document.getElementById("btn-capturar-gps");
+    const statusEl = document.getElementById("status-gps-form");
+    if (btnGps) {
+        btnGps.addEventListener("click", function () {
+            if (!navigator.geolocation) {
+                statusEl.textContent = "Este navegador não suporta geolocalização. Preencha Latitude e Longitude manualmente.";
+                return;
+            }
+            statusEl.textContent = "Obtendo coordenadas GPS do aparelho...";
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    document.getElementById("id_lat").value = pos.coords.latitude.toFixed(6);
+                    document.getElementById("id_lon").value = pos.coords.longitude.toFixed(6);
+                    statusEl.textContent = "Coordenadas preenchidas com precisão aproximada de " + Math.round(pos.coords.accuracy) + " metros!";
+                },
+                function (err) {
+                    statusEl.textContent = "Não foi possível obter o GPS (" + err.message + "). Você pode copiar Latitude/Longitude pelo Google Maps.";
+                },
+                { enableHighAccuracy: true, timeout: 12000 }
+            );
+        });
+    }
+})();
+</script>
+{% endblock %}

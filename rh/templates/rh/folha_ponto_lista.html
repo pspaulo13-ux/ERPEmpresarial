@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+
+{% block title %}Folha de Ponto | RH | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>RH — Cálculo de Folha de Ponto</h1>
+        <p class="page-subtitle">
+            Calcule o salário do mês com base no salário base e nas horas trabalhadas, horas extras (50% e 100%) e faltas, e lance direto na Folha / Contas a Pagar / DRE.
+        </p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'rh:relogio' %}" class="btn btn-success">Abrir Relógio de Ponto</a>
+        <a href="{% url 'rh:funcionarios' %}" class="btn btn-secondary">Funcionários</a>
+        <a href="{% url 'rh:lancamentos' %}" class="btn btn-secondary">Folha, 13º e FGTS</a>
+        <a href="{% url 'contabil:dre' %}" class="btn btn-secondary">Ver DRE</a>
+    </div>
+</div>
+
+{{ funcionarios_ponto_json|json_script:"ponto-funcionarios-data" }}
+
+<div class="card">
+    <h2>Calcular Folha de Ponto do Mês</h2>
+    <form method="post">
+        {% csrf_token %}
+        <div class="grid grid-4" style="margin-bottom: 14px;">
+            <div style="grid-column: span 2;">
+                <label for="id_func_ponto">Funcionário *</label>
+                <select name="funcionario" id="id_func_ponto" required>
+                    <option value="">Selecione um funcionário...</option>
+                    {% for f in funcionarios_ativos %}
+                    <option value="{{ f.pk }}">{{ f.nome }} ({{ f.get_setor_display }} · Salário R$ {{ f.salario_base|floatformat:2 }} · {{ f.horas_mensais_padrao }}h/mês)</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="id_mes_ponto">Mês competência</label>
+                <select name="competencia_mes" id="id_mes_ponto">
+                    {% for num, sigla, nome_m in meses_choices %}
+                    <option value="{{ num }}" {% if mes_atual == num %}selected{% endif %}>{{ nome_m }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="id_ano_ponto">Ano</label>
+                <input type="number" name="competencia_ano" id="id_ano_ponto" value="{{ ano_atual }}" min="2020" max="2100">
+            </div>
+
+            <div>
+                <label for="id_h_prev">Horas previstas no mês (divisor)</label>
+                <input type="number" name="horas_previstas" id="id_h_prev" value="220.00" min="1" step="0.01" required>
+            </div>
+            <div>
+                <label for="id_h_trab">Horas trabalhadas no mês *</label>
+                <input type="number" name="horas_trabalhadas" id="id_h_trab" value="220.00" min="0" step="0.01" required>
+            </div>
+            <div>
+                <label for="id_h_ex50">Horas extras 50%</label>
+                <input type="number" name="horas_extras_50" id="id_h_ex50" value="0.00" min="0" step="0.01">
+            </div>
+            <div>
+                <label for="id_h_ex100">Horas extras 100% (dom/feriado)</label>
+                <input type="number" name="horas_extras_100" id="id_h_ex100" value="0.00" min="0" step="0.01">
+            </div>
+            <div>
+                <label for="id_h_falta">Horas de falta / atraso</label>
+                <input type="number" name="horas_falta" id="id_h_falta" value="0.00" min="0" step="0.01">
+            </div>
+            <div style="grid-column: span 3;">
+                <label for="id_obs_ponto">Observação</label>
+                <input type="text" name="observacao" id="id_obs_ponto" placeholder="Opcional (você também poderá lançar o espelho dia a dia na próxima tela)">
+            </div>
+        </div>
+
+        <div id="previa-ponto" style="padding: 12px 14px; border-radius: 8px; background: #eff6ff; color: #1e3a8a; font-size: 0.9rem; margin-bottom: 14px;">
+            Selecione um funcionário para visualizar a prévia do cálculo salarial pelas horas trabalhadas.
+        </div>
+
+        <div class="actions-row" style="justify-content: flex-end;">
+            <button type="submit" class="btn btn-success">Calcular e Abrir Espelho / Lançamento</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Folhas de Ponto Calculadas</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Competência</th>
+                    <th>Funcionário / Setor</th>
+                    <th class="text-right">Horas Trab. / Prev.</th>
+                    <th class="text-right">Extras (50% / 100%)</th>
+                    <th class="text-right">Faltas</th>
+                    <th class="text-right">Salário Apurado</th>
+                    <th>Status</th>
+                    <th class="text-right">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in folhas %}
+                <tr>
+                    <td><strong>{{ f.competencia_label }}</strong></td>
+                    <td>
+                        <strong>{{ f.funcionario.nome }}</strong>
+                        <div class="muted">{{ f.funcionario.get_setor_display }} · R$ {{ f.valor_hora|floatformat:2 }}/h</div>
+                    </td>
+                    <td class="text-right">{{ f.horas_trabalhadas }}h / {{ f.horas_previstas }}h</td>
+                    <td class="text-right">{{ f.horas_extras_50 }}h / {{ f.horas_extras_100 }}h</td>
+                    <td class="text-right">{{ f.horas_falta }}h</td>
+                    <td class="text-right"><strong>R$ {{ f.valor_total_apurado|floatformat:2 }}</strong></td>
+                    <td>
+                        {% if f.status == "LANCADA" %}
+                        <span class="badge badge-success">Lançada na Folha/DRE</span>
+                        {% else %}
+                        <span class="badge badge-warning">Em apuração</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right">
+                        <a href="{% url 'rh:ponto_detalhe' f.pk %}" class="btn btn-primary btn-sm">
+                            {% if f.status == "ABERTA" %}Espelho / Lançar{% else %}Detalhes{% endif %}
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhuma folha de ponto calculada ainda.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const funcs = JSON.parse(document.getElementById("ponto-funcionarios-data").textContent);
+    const sel = document.getElementById("id_func_ponto");
+    const hPrev = document.getElementById("id_h_prev");
+    const hTrab = document.getElementById("id_h_trab");
+    const hEx50 = document.getElementById("id_h_ex50");
+    const hEx100 = document.getElementById("id_h_ex100");
+    const hFalta = document.getElementById("id_h_falta");
+    const previa = document.getElementById("previa-ponto");
+
+    function moeda(v) {
+        return "R$ " + Number(v || 0).toFixed(2).replace(".", ",");
+    }
+
+    function calcularPrevia() {
+        const f = funcs.find((x) => String(x.id) === sel.value);
+        if (!f) {
+            previa.textContent = "Selecione um funcionário para visualizar a prévia do cálculo salarial pelas horas trabalhadas.";
+            return;
+        }
+        const sal = parseFloat(f.salario_base);
+        const div = Math.max(1, parseFloat(hPrev.value || "220") || 220);
+        const vh = sal / div;
+        let trab = Math.max(0, parseFloat(hTrab.value || "0") || 0);
+        let ex50 = Math.max(0, parseFloat(hEx50.value || "0") || 0);
+        const ex100 = Math.max(0, parseFloat(hEx100.value || "0") || 0);
+        const falta = Math.max(0, parseFloat(hFalta.value || "0") || 0);
+
+        if (trab > div && ex50 === 0) {
+            ex50 = trab - div;
+            trab = div;
+        }
+        const salHoras = Math.abs(trab - div) < 0.001 ? sal : trab * vh;
+        const valExtras = ex50 * vh * 1.5 + ex100 * vh * 2.0;
+        const valDesc = falta * vh;
+        const total = Math.max(0, salHoras + valExtras - valDesc);
+        const fgts = total * 0.08;
+
+        previa.innerHTML =
+            `<strong>Prévia (${f.nome} · ${f.setor}):</strong> ` +
+            `Valor/hora: <strong>${moeda(vh)}</strong> · ` +
+            `Salário horas (${trab.toFixed(2)}h): <strong>${moeda(salHoras)}</strong> · ` +
+            `Extras: <strong>+${moeda(valExtras)}</strong> · ` +
+            `Faltas: <strong>-${moeda(valDesc)}</strong> · ` +
+            `Total apurado: <strong>${moeda(total)}</strong> · ` +
+            `FGTS (8%): <strong>${moeda(fgts)}</strong>`;
+    }
+
+    sel.addEventListener("change", () => {
+        const f = funcs.find((x) => String(x.id) === sel.value);
+        if (f) {
+            hPrev.value = parseFloat(f.horas_mensais).toFixed(2);
+            hTrab.value = parseFloat(f.horas_mensais).toFixed(2);
+        }
+        calcularPrevia();
+    });
+
+    [hPrev, hTrab, hEx50, hEx100, hFalta].forEach((el) =>
+        el.addEventListener("input", calcularPrevia)
+    );
+})();
+</script>
+{% endblock %}

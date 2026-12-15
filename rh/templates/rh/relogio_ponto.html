@@ -1,0 +1,724 @@
+{% extends "base.html" %}
+
+{% block title %}Relógio de Ponto | RH | ERP Empresarial{% endblock %}
+
+{% block extra_head %}
+<style>
+    .relogio-hero {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        color: #fff;
+        border-radius: 14px;
+        padding: 26px 24px;
+        text-align: center;
+        margin-bottom: 20px;
+    }
+    .relogio-hora {
+        font-size: 3.4rem;
+        font-weight: 800;
+        letter-spacing: 2px;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.05;
+    }
+    .relogio-data {
+        margin-top: 6px;
+        color: #cbd5e1;
+        font-size: 1rem;
+        text-transform: capitalize;
+    }
+    .comprovante-box {
+        border: 2px solid #86efac;
+        background: #f0fdf4;
+        border-radius: 10px;
+        padding: 18px;
+        margin-bottom: 20px;
+    }
+    .comprovante-box h2 {
+        margin: 0 0 8px;
+        color: var(--success);
+        font-size: 1.05rem;
+    }
+    .comprovante-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 10px;
+        font-size: 0.9rem;
+    }
+    .pin-input {
+        font-size: 1.25rem !important;
+        padding: 12px 14px !important;
+        text-align: center;
+        letter-spacing: 2px;
+        font-weight: 700;
+    }
+    .modo-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+    .modo-tab-btn {
+        border: 1px solid var(--border);
+        background: #f8fafc;
+        color: var(--text);
+        border-radius: 8px;
+        padding: 10px 8px;
+        font-weight: 700;
+        font-size: 0.88rem;
+        cursor: pointer;
+        text-align: center;
+        transition: all 0.15s ease;
+    }
+    .modo-tab-btn.active {
+        background: var(--primary);
+        color: #fff;
+        border-color: var(--primary);
+    }
+    .modo-painel {
+        display: none;
+    }
+    .modo-painel.active {
+        display: block;
+    }
+    .camera-stage {
+        position: relative;
+        width: 100%;
+        max-width: 340px;
+        aspect-ratio: 4 / 3;
+        background: #0f172a;
+        border-radius: 10px;
+        overflow: hidden;
+        margin: 10px auto 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
+        font-size: 0.88rem;
+        text-align: center;
+        padding: 12px;
+    }
+    .camera-stage video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: none;
+    }
+    .camera-guide {
+        position: absolute;
+        width: 50%;
+        height: 65%;
+        border: 2px dashed rgba(255, 255, 255, 0.82);
+        border-radius: 50%;
+        pointer-events: none;
+        display: none;
+        box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.25);
+    }
+    .bio-feedback {
+        display: none;
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 0.88rem;
+        font-weight: 600;
+    }
+    .bio-feedback.ok {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+    }
+    .bio-feedback.err {
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
+    }
+    .bio-feedback.info {
+        background: #dbeafe;
+        color: #1e40af;
+        border: 1px solid #93c5fd;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Relógio de Ponto Integrado</h1>
+        <p class="page-subtitle">Bata o ponto por Leitor Digital USB, Câmera Facial USB ou PIN/CPF com atualização automática na Folha de Ponto.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'rh:locais' %}" class="btn btn-success">App Mobile (GPS / Locais)</a>
+        <a href="{% url 'rh:biometria' %}" class="btn btn-primary">Biometria USB (Cadastrar Digital/Facial)</a>
+        <a href="{% url 'rh:ponto_lista' %}" class="btn btn-secondary">Folhas de Ponto</a>
+        <a href="{% url 'rh:funcionarios' %}" class="btn btn-secondary">Funcionários / PINs</a>
+        <a href="{% url 'rh:lancamentos' %}" class="btn btn-secondary">Folha, 13º e FGTS</a>
+    </div>
+</div>
+
+<div class="relogio-hero">
+    <div id="relogio-digital" class="relogio-hora">{{ agora_servidor|date:"H:i:s" }}</div>
+    <div id="relogio-data" class="relogio-data">{{ agora_servidor|date:"l, d/m/Y" }} · Horário oficial do servidor</div>
+</div>
+
+<div id="comprovante-dinamico" class="comprovante-box" style="display: none;"></div>
+
+{% if comprovante %}
+<div class="comprovante-box">
+    <h2>Comprovante de Registro de Ponto — NSR {{ comprovante.nsr_formatado }}</h2>
+    <div class="comprovante-grid">
+        <div>
+            <span class="muted">Funcionário</span><br>
+            <strong>{{ comprovante.funcionario.nome }}</strong>
+        </div>
+        <div>
+            <span class="muted">Setor / Cargo</span><br>
+            <strong>{{ comprovante.funcionario.get_setor_display }}</strong> · {{ comprovante.funcionario.cargo }}
+        </div>
+        <div>
+            <span class="muted">Marcação</span><br>
+            <span class="badge badge-success">{{ comprovante.get_tipo_display }}</span>
+        </div>
+        <div>
+            <span class="muted">Validação</span><br>
+            <span class="badge badge-info">{{ comprovante.get_metodo_validacao_display }}</span>
+        </div>
+        <div>
+            <span class="muted">Data e Hora Oficial</span><br>
+            <strong>{{ comprovante.data_hora|date:"d/m/Y H:i:s" }}</strong>
+        </div>
+        <div>
+            <span class="muted">Autenticação</span><br>
+            <code>{{ comprovante.codigo_autenticacao }}</code>
+        </div>
+    </div>
+    {% if comprovante.registro_ponto %}
+    <div style="margin-top: 10px; font-size: 0.88rem;">
+        Espelho atualizado:
+        <a href="{% url 'rh:ponto_detalhe' comprovante.registro_ponto.folha_ponto.pk %}" style="color: var(--primary); font-weight: 600;">
+            Ver Folha de Ponto {{ comprovante.registro_ponto.folha_ponto.competencia_label }}
+            (Salário apurado até agora: R$ {{ comprovante.registro_ponto.folha_ponto.valor_total_apurado|floatformat:2 }})
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="grid grid-2" style="align-items: start;">
+    <section class="card">
+        <h2>Registrar Batida de Ponto</h2>
+
+        <div class="modo-tabs" role="tablist">
+            <button type="button" class="modo-tab-btn {% if qtd_digitais > 0 %}active{% endif %}" data-modo="digital">
+                Digital USB ({{ qtd_digitais }})
+            </button>
+            <button type="button" class="modo-tab-btn {% if qtd_digitais == 0 and qtd_faciais > 0 %}active{% endif %}" data-modo="facial">
+                Facial USB ({{ qtd_faciais }})
+            </button>
+            <button type="button" class="modo-tab-btn {% if qtd_digitais == 0 and qtd_faciais == 0 %}active{% endif %}" data-modo="pin">
+                PIN / CPF
+            </button>
+        </div>
+
+        <!-- ABA 1: DIGITAL USB (WebAuthn / Windows Hello) -->
+        <div id="painel-digital" class="modo-painel {% if qtd_digitais > 0 %}active{% endif %}">
+            <p class="muted" style="margin-top: 0; font-size: 0.9rem;">
+                Toque no leitor biométrico USB conectado ao PC (Windows Hello / FIDO2) para identificar o funcionário e registrar o ponto.
+            </p>
+            {% if qtd_digitais == 0 %}
+            <div class="bio-feedback info" style="display: block; margin-bottom: 12px;">
+                Nenhuma digital USB cadastrada ainda.
+                <a href="{% url 'rh:biometria' %}" style="color: inherit; text-decoration: underline;">Cadastre as digitais aqui</a>.
+            </div>
+            {% endif %}
+            <div class="grid grid-2" style="margin-bottom: 12px;">
+                <div>
+                    <label for="digital-tipo">Tipo de marcação</label>
+                    <select id="digital-tipo">
+                        <option value="">Automático (próxima batida)</option>
+                        {% for codigo, rotulo in tipo_choices %}
+                        <option value="{{ codigo }}">{{ rotulo }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="digital-obs">Observação (opcional)</label>
+                    <input type="text" id="digital-obs" placeholder="Ex.: Turno manhã">
+                </div>
+            </div>
+            <button type="button" id="btn-bater-digital" class="btn btn-primary" style="width: 100%; padding: 13px; font-size: 1rem;">
+                Ler Digital / Biometria USB e Bater Ponto
+            </button>
+            <div id="feedback-digital" class="bio-feedback"></div>
+        </div>
+
+        <!-- ABA 2: RECONHECIMENTO FACIAL (Câmera USB) -->
+        <div id="painel-facial" class="modo-painel {% if qtd_digitais == 0 and qtd_faciais > 0 %}active{% endif %}">
+            {% if qtd_faciais == 0 %}
+            <div class="bio-feedback info" style="display: block; margin-bottom: 10px;">
+                Nenhum rosto cadastrado ainda.
+                <a href="{% url 'rh:biometria' %}" style="color: inherit; text-decoration: underline;">Cadastre pela câmera USB aqui</a>.
+            </div>
+            {% endif %}
+
+            <div class="grid grid-2" style="margin-bottom: 8px;">
+                <div>
+                    <label for="relogio-camera-select">Câmera USB</label>
+                    <select id="relogio-camera-select">
+                        <option value="">Câmera USB padrão</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="facial-func-filtro">Identificação</label>
+                    <select id="facial-func-filtro">
+                        <option value="">Automática (todos os rostos)</option>
+                        {% for f in funcionarios_ativos %}
+                        <option value="{{ f.pk }}">{{ f.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="camera-stage">
+                <span id="relogio-camera-placeholder">Clique em "Ativar Câmera USB" para iniciar o reconhecimento facial</span>
+                <video id="relogio-video-facial" autoplay playsinline muted></video>
+                <div id="relogio-camera-guide" class="camera-guide"></div>
+            </div>
+            <canvas id="relogio-canvas-vetor" width="16" height="16" style="display: none;"></canvas>
+            <canvas id="relogio-canvas-foto" width="240" height="180" style="display: none;"></canvas>
+
+            <div class="grid grid-2" style="margin-bottom: 10px;">
+                <div>
+                    <label for="facial-tipo">Tipo de marcação</label>
+                    <select id="facial-tipo">
+                        <option value="">Automático (próxima batida)</option>
+                        {% for codigo, rotulo in tipo_choices %}
+                        <option value="{{ codigo }}">{{ rotulo }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="facial-obs">Observação (opcional)</label>
+                    <input type="text" id="facial-obs" placeholder="Ex.: Entrada balcão">
+                </div>
+            </div>
+
+            <div class="actions-row">
+                <button type="button" id="btn-relogio-camera" class="btn btn-secondary" style="flex: 1;">
+                    Ativar Câmera USB
+                </button>
+                <button type="button" id="btn-bater-facial" class="btn btn-success" style="flex: 1;" disabled>
+                    Reconhecer Rosto e Bater Ponto
+                </button>
+            </div>
+            <div id="feedback-relogio-facial" class="bio-feedback"></div>
+        </div>
+
+        <!-- ABA 3: PIN / CPF (Manual / Teclado) -->
+        <div id="painel-pin" class="modo-painel {% if qtd_digitais == 0 and qtd_faciais == 0 %}active{% endif %}">
+            <form method="post">
+                {% csrf_token %}
+                <div style="margin-bottom: 14px;">
+                    <label for="id_identificador">CPF ou PIN do Funcionário *</label>
+                    <input
+                        type="text"
+                        name="identificador"
+                        id="id_identificador"
+                        class="pin-input"
+                        placeholder="Digite o PIN ou CPF..."
+                        autocomplete="off"
+                        autofocus
+                        required
+                    >
+                </div>
+
+                <div class="grid grid-2" style="margin-bottom: 14px;">
+                    <div>
+                        <label for="id_tipo_batida">Tipo de marcação</label>
+                        <select name="tipo" id="id_tipo_batida">
+                            <option value="">Automático (próxima batida do dia)</option>
+                            {% for codigo, rotulo in tipo_choices %}
+                            <option value="{{ codigo }}">{{ rotulo }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="id_obs_batida">Observação (opcional)</label>
+                        <input type="text" name="observacao" id="id_obs_batida" placeholder="Ex.: Serviço externo">
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-success" style="width: 100%; padding: 13px; font-size: 1rem;">
+                    Registrar Ponto Agora
+                </button>
+            </form>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Marcações de Hoje (<span id="qtd-batidas-hoje">{{ batidas_hoje|length }}</span>)</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>NSR</th>
+                        <th>Hora</th>
+                        <th>Funcionário</th>
+                        <th>Marcação / Método</th>
+                        <th class="text-right">Horas Dia</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-batidas-hoje">
+                    {% for b in batidas_hoje %}
+                    <tr>
+                        <td><code>{{ b.nsr_formatado }}</code></td>
+                        <td><strong>{{ b.data_hora|date:"H:i:s" }}</strong></td>
+                        <td>
+                            <strong>{{ b.funcionario.nome }}</strong>
+                            <div class="muted">{{ b.funcionario.get_setor_display }}</div>
+                        </td>
+                        <td>
+                            {% if b.tipo == "ENTRADA" or b.tipo == "RETORNO_INTERVALO" %}
+                            <span class="badge badge-success">{{ b.get_tipo_display }}</span>
+                            {% else %}
+                            <span class="badge badge-info">{{ b.get_tipo_display }}</span>
+                            {% endif %}
+                            <div class="muted" style="font-size: 0.78rem; margin-top: 3px;">
+                                {{ b.get_metodo_validacao_display }}{% if b.confianca_biometria %} ({{ b.confianca_biometria|floatformat:0 }}%){% endif %}
+                            </div>
+                        </td>
+                        <td class="text-right">
+                            {% if b.registro_ponto and b.registro_ponto.horas_dia %}
+                            <a href="{% url 'rh:ponto_detalhe' b.registro_ponto.folha_ponto.pk %}" style="font-weight: 700; color: var(--primary); text-decoration: none;">
+                                {{ b.registro_ponto.horas_dia }}h
+                            </a>
+                            {% else %}
+                            <span class="muted">Em andamento</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr id="linha-vazia-batidas">
+                        <td colspan="5" class="muted" style="text-align: center; padding: 24px;">
+                            Nenhuma batida de ponto registrada hoje.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const URL_AUTH_INICIAR = "{% url 'rh:webauthn_autenticar_iniciar' %}";
+    const URL_AUTH_FINALIZAR = "{% url 'rh:webauthn_autenticar_finalizar' %}";
+    const URL_FACIAL_AUTH = "{% url 'rh:facial_autenticar' %}";
+
+    // Relógio digital ao vivo
+    const horaEl = document.getElementById("relogio-digital");
+    const dataEl = document.getElementById("relogio-data");
+    function atualizarRelogio() {
+        const agora = new Date();
+        horaEl.textContent = agora.toLocaleTimeString("pt-BR", { hour12: false });
+        const dataFmt = agora.toLocaleDateString("pt-BR", {
+            weekday: "long",
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+        });
+        dataEl.textContent = dataFmt + " · Horário oficial";
+    }
+    atualizarRelogio();
+    setInterval(atualizarRelogio, 1000);
+
+    // Alternância de abas (Digital USB / Facial USB / PIN)
+    const tabBtns = document.querySelectorAll(".modo-tab-btn");
+    const paineis = {
+        digital: document.getElementById("painel-digital"),
+        facial: document.getElementById("painel-facial"),
+        pin: document.getElementById("painel-pin"),
+    };
+    tabBtns.forEach(btn => {
+        btn.addEventListener("click", function () {
+            const modo = this.dataset.modo;
+            tabBtns.forEach(b => b.classList.toggle("active", b === this));
+            Object.keys(paineis).forEach(k => paineis[k].classList.toggle("active", k === modo));
+            if (modo === "pin") {
+                const pinEl = document.getElementById("id_identificador");
+                if (pinEl) pinEl.focus();
+            }
+        });
+    });
+
+    function getCookie(name) {
+        const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+        return match ? decodeURIComponent(match[2]) : "";
+    }
+
+    function b64urlToBuf(b64url) {
+        const pad = "=".repeat((4 - (b64url.length % 4)) % 4);
+        const b64 = (b64url + pad).replace(/-/g, "+").replace(/_/g, "/");
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes.buffer;
+    }
+
+    function bufToB64url(buf) {
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function setBioFeedback(elId, tipo, msg) {
+        const el = document.getElementById(elId);
+        el.className = "bio-feedback " + tipo;
+        el.textContent = msg;
+        el.style.display = "block";
+    }
+
+    function escapeHtml(s) {
+        return String(s || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function exibirComprovanteDinamico(c) {
+        const box = document.getElementById("comprovante-dinamico");
+        const confTxt = c.confianca ? " (" + escapeHtml(c.confianca) + "%)" : "";
+        const folhaHtml = c.folha_url
+            ? '<div style="margin-top: 10px; font-size: 0.88rem;">Espelho atualizado: <a href="' + escapeHtml(c.folha_url) + '" style="color: var(--primary); font-weight: 600;">Ver Folha de Ponto (Salário apurado: R$ ' + escapeHtml(c.salario_apurado) + ')</a></div>'
+            : "";
+
+        box.innerHTML =
+            '<h2>Comprovante de Registro de Ponto — NSR ' + escapeHtml(c.nsr) + '</h2>' +
+            '<div class="comprovante-grid">' +
+                '<div><span class="muted">Funcionário</span><br><strong>' + escapeHtml(c.funcionario) + '</strong></div>' +
+                '<div><span class="muted">Setor / Cargo</span><br><strong>' + escapeHtml(c.setor) + '</strong> · ' + escapeHtml(c.cargo) + '</div>' +
+                '<div><span class="muted">Marcação</span><br><span class="badge badge-success">' + escapeHtml(c.tipo_label) + '</span></div>' +
+                '<div><span class="muted">Validação</span><br><span class="badge badge-info">' + escapeHtml(c.metodo_label) + confTxt + '</span></div>' +
+                '<div><span class="muted">Data e Hora Oficial</span><br><strong>' + escapeHtml(c.data_hora) + '</strong></div>' +
+                '<div><span class="muted">Autenticação</span><br><code>' + escapeHtml(c.codigo_autenticacao) + '</code></div>' +
+            '</div>' +
+            folhaHtml;
+        box.style.display = "block";
+
+        // Adiciona linha ao topo da tabela "Marcações de Hoje"
+        const tbody = document.getElementById("tbody-batidas-hoje");
+        const vazio = document.getElementById("linha-vazia-batidas");
+        if (vazio) vazio.remove();
+
+        const badgeCls = (c.tipo === "ENTRADA" || c.tipo === "RETORNO_INTERVALO") ? "badge-success" : "badge-info";
+        const horasHtml = (c.folha_url && c.horas_dia && parseFloat(c.horas_dia) > 0)
+            ? '<a href="' + escapeHtml(c.folha_url) + '" style="font-weight: 700; color: var(--primary); text-decoration: none;">' + escapeHtml(c.horas_dia) + 'h</a>'
+            : '<span class="muted">Em andamento</span>';
+
+        const tr = document.createElement("tr");
+        tr.innerHTML =
+            '<td><code>' + escapeHtml(c.nsr) + '</code></td>' +
+            '<td><strong>' + escapeHtml(c.hora) + '</strong></td>' +
+            '<td><strong>' + escapeHtml(c.funcionario) + '</strong><div class="muted">' + escapeHtml(c.setor) + '</div></td>' +
+            '<td><span class="badge ' + badgeCls + '">' + escapeHtml(c.tipo_label) + '</span><div class="muted" style="font-size: 0.78rem; margin-top: 3px;">' + escapeHtml(c.metodo_label) + confTxt + '</div></td>' +
+            '<td class="text-right">' + horasHtml + '</td>';
+        tbody.prepend(tr);
+
+        const qtdEl = document.getElementById("qtd-batidas-hoje");
+        if (qtdEl) qtdEl.textContent = String(parseInt(qtdEl.textContent || "0", 10) + 1);
+    }
+
+    // 1. Batida por Leitor Digital USB (WebAuthn)
+    document.getElementById("btn-bater-digital").addEventListener("click", async function () {
+        if (!window.PublicKeyCredential || !navigator.credentials) {
+            setBioFeedback("feedback-digital", "err", "WebAuthn indisponível neste endereço. Acesse via http://localhost ou HTTPS.");
+            return;
+        }
+        try {
+            setBioFeedback("feedback-digital", "info", "Aguardando toque no leitor digital USB / Windows Hello...");
+
+            const respIni = await fetch(URL_AUTH_INICIAR, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken"),
+                },
+                body: JSON.stringify({}),
+            });
+            const dataIni = await respIni.json();
+            if (!respIni.ok || !dataIni.ok) {
+                throw new Error(dataIni.erro || "Falha ao iniciar autenticação biométrica.");
+            }
+
+            const pk = dataIni.publicKey;
+            pk.challenge = b64urlToBuf(pk.challenge);
+            if (pk.allowCredentials) {
+                pk.allowCredentials = pk.allowCredentials.map(c => ({
+                    type: c.type,
+                    id: b64urlToBuf(c.id),
+                }));
+            }
+
+            const assertion = await navigator.credentials.get({ publicKey: pk });
+            if (!assertion) {
+                throw new Error("Leitura biométrica cancelada.");
+            }
+
+            const respFin = await fetch(URL_AUTH_FINALIZAR, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken"),
+                },
+                body: JSON.stringify({
+                    credential_id: bufToB64url(assertion.rawId),
+                    client_data_json: bufToB64url(assertion.response.clientDataJSON),
+                    authenticator_data: bufToB64url(assertion.response.authenticatorData),
+                    tipo: document.getElementById("digital-tipo").value,
+                    observacao: document.getElementById("digital-obs").value.trim(),
+                }),
+            });
+            const dataFin = await respFin.json();
+            if (!respFin.ok || !dataFin.ok) {
+                throw new Error(dataFin.erro || "Falha ao registrar ponto por digital.");
+            }
+
+            exibirComprovanteDinamico(dataFin.comprovante);
+            setBioFeedback(
+                "feedback-digital",
+                "ok",
+                "Ponto registrado: " + dataFin.comprovante.funcionario + " — " + dataFin.comprovante.tipo_label + " às " + dataFin.comprovante.hora
+            );
+            document.getElementById("digital-obs").value = "";
+        } catch (err) {
+            setBioFeedback("feedback-digital", "err", err.message || "Erro ao ler o leitor digital USB.");
+        }
+    });
+
+    // 2. Batida por Câmera Facial USB
+    let streamRelogio = null;
+    const videoRel = document.getElementById("relogio-video-facial");
+    const placeholderRel = document.getElementById("relogio-camera-placeholder");
+    const guideRel = document.getElementById("relogio-camera-guide");
+    const camSelectRel = document.getElementById("relogio-camera-select");
+    const btnBaterFacial = document.getElementById("btn-bater-facial");
+
+    async function listarCamerasRelogio() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const cameras = devices.filter(d => d.kind === "videoinput");
+            if (cameras.length > 0) {
+                const selecionada = camSelectRel.value;
+                camSelectRel.innerHTML = "";
+                cameras.forEach((cam, idx) => {
+                    const opt = document.createElement("option");
+                    opt.value = cam.deviceId;
+                    opt.textContent = cam.label || ("Câmera USB #" + (idx + 1));
+                    if (cam.deviceId === selecionada) opt.selected = true;
+                    camSelectRel.appendChild(opt);
+                });
+            }
+        } catch (e) {}
+    }
+    listarCamerasRelogio();
+
+    async function abrirCameraRelogio() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            setBioFeedback("feedback-relogio-facial", "err", "Câmera USB requer acesso via http://localhost ou HTTPS.");
+            return;
+        }
+        if (streamRelogio) {
+            streamRelogio.getTracks().forEach(t => t.stop());
+            streamRelogio = null;
+        }
+        try {
+            const deviceId = camSelectRel.value;
+            const constraints = {
+                video: deviceId
+                    ? { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 480 } }
+                    : { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+                audio: false,
+            };
+            streamRelogio = await navigator.mediaDevices.getUserMedia(constraints);
+            videoRel.srcObject = streamRelogio;
+            videoRel.style.display = "block";
+            guideRel.style.display = "block";
+            placeholderRel.style.display = "none";
+            btnBaterFacial.disabled = false;
+            setBioFeedback("feedback-relogio-facial", "info", "Câmera USB ativa. Posicione o rosto no círculo e clique em Reconhecer Rosto.");
+            listarCamerasRelogio();
+        } catch (err) {
+            setBioFeedback("feedback-relogio-facial", "err", "Não foi possível abrir a câmera USB: " + (err.message || err.name));
+        }
+    }
+
+    document.getElementById("btn-relogio-camera").addEventListener("click", abrirCameraRelogio);
+    camSelectRel.addEventListener("change", function () {
+        if (streamRelogio) abrirCameraRelogio();
+    });
+
+    btnBaterFacial.addEventListener("click", async function () {
+        if (!streamRelogio || videoRel.readyState < 2) {
+            setBioFeedback("feedback-relogio-facial", "err", "Ative a câmera USB primeiro.");
+            return;
+        }
+        try {
+            const vw = videoRel.videoWidth || 640;
+            const vh = videoRel.videoHeight || 480;
+            const cropW = Math.floor(vw * 0.50);
+            const cropH = Math.floor(vh * 0.65);
+            const sx = Math.floor((vw - cropW) / 2);
+            const sy = Math.floor((vh - cropH) / 2);
+
+            const cVet = document.getElementById("relogio-canvas-vetor");
+            const ctxVet = cVet.getContext("2d", { willReadFrequently: true });
+            ctxVet.drawImage(videoRel, sx, sy, cropW, cropH, 0, 0, 16, 16);
+            const imgData = ctxVet.getImageData(0, 0, 16, 16).data;
+            const vetor = [];
+            for (let i = 0; i < imgData.length; i += 4) {
+                const lum = 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
+                vetor.push(Math.round(lum * 100) / 100);
+            }
+
+            const cFoto = document.getElementById("relogio-canvas-foto");
+            const ctxFoto = cFoto.getContext("2d");
+            ctxFoto.drawImage(videoRel, 0, 0, 240, 180);
+            const foto = cFoto.toDataURL("image/jpeg", 0.72);
+
+            setBioFeedback("feedback-relogio-facial", "info", "Comparando rosto capturado...");
+            const resp = await fetch(URL_FACIAL_AUTH, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken"),
+                },
+                body: JSON.stringify({
+                    vetor_facial: vetor,
+                    foto_registro: foto,
+                    funcionario_id: document.getElementById("facial-func-filtro").value || null,
+                    tipo: document.getElementById("facial-tipo").value,
+                    observacao: document.getElementById("facial-obs").value.trim(),
+                }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                throw new Error(data.erro || "Rosto não reconhecido.");
+            }
+
+            exibirComprovanteDinamico(data.comprovante);
+            setBioFeedback(
+                "feedback-relogio-facial",
+                "ok",
+                "Rosto reconhecido (" + data.confianca + "%): " + data.comprovante.funcionario + " — " + data.comprovante.tipo_label
+            );
+            document.getElementById("facial-obs").value = "";
+        } catch (err) {
+            setBioFeedback("feedback-relogio-facial", "err", err.message || "Falha no reconhecimento facial.");
+        }
+    });
+})();
+</script>
+{% endblock %}

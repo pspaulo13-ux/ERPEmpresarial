@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+
+{% block title %}Fechamento de Caixa do PDV | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Fechamento de Caixa do PDV</h1>
+        <p class="page-subtitle">Abertura de caixa, sangrias/suprimentos e conferência diária de Dinheiro, PIX, Débito e Crédito.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'vendas:nova' %}" class="btn btn-primary">Ir para o PDV</a>
+        <a href="{% url 'financeiro:relatorio_diario' %}" class="btn btn-secondary">Relatório Financeiro Diário</a>
+    </div>
+</div>
+
+{% if not caixa_aberto %}
+<div class="card" style="max-width: 640px;">
+    <h2>Abrir Caixa do PDV</h2>
+    <p class="muted">Nenhum caixa está aberto no momento. Informe o fundo de troco inicial para iniciar o turno do PDV.</p>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="abrir">
+        <div class="grid grid-2" style="margin-bottom: 14px;">
+            <div>
+                <label for="id_abertura">Fundo de troco / Abertura (R$)</label>
+                <input type="number" name="valor_abertura" id="id_abertura" value="0.00" min="0" step="0.01" required>
+            </div>
+            <div>
+                <label for="id_obs_ab">Observação (opcional)</label>
+                <input type="text" name="observacao_abertura" id="id_obs_ab" placeholder="Ex.: Turno manhã">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-success">Abrir Caixa do Dia</button>
+    </form>
+</div>
+{% else %}
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Caixa #{{ caixa_aberto.pk }} — Dinheiro na Gaveta</div>
+        <div class="kpi-value" style="color: var(--success);">R$ {{ resumo.esperado_dinheiro|floatformat:2 }}</div>
+        <div class="muted" style="margin-top: 4px;">
+            Abertura R$ {{ caixa_aberto.valor_abertura|floatformat:2 }} + Vendas R$ {{ resumo.vendas_dinheiro|floatformat:2 }}
+            {% if resumo.total_suprimentos %}+ Supr. R$ {{ resumo.total_suprimentos|floatformat:2 }}{% endif %}
+            {% if resumo.total_sangrias %}- Sangrias R$ {{ resumo.total_sangrias|floatformat:2 }}{% endif %}
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">PIX ({{ resumo.qtd_pix }})</div>
+        <div class="kpi-value" style="color: var(--primary);">R$ {{ resumo.esperado_pix|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Débito ({{ resumo.qtd_debito }})</div>
+        <div class="kpi-value">R$ {{ resumo.esperado_debito|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Crédito ({{ resumo.qtd_credito }})</div>
+        <div class="kpi-value">R$ {{ resumo.esperado_credito|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Sangrias (Retiradas)</div>
+        <div class="kpi-value" style="color: var(--danger);">- R$ {{ resumo.total_sangrias|floatformat:2 }}</div>
+    </div>
+</div>
+
+<div class="grid grid-2" style="align-items: start;">
+    <section class="card">
+        <h2>Registrar Sangria ou Suprimento</h2>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="movimento">
+            <div class="grid grid-2" style="margin-bottom: 12px;">
+                <div>
+                    <label for="id_tipo_mov_cx">Operação *</label>
+                    <select name="tipo" id="id_tipo_mov_cx">
+                        <option value="SANGRIA">Sangria (Retirada de dinheiro)</option>
+                        <option value="SUPRIMENTO">Suprimento (Reforço de troco)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="id_valor_mov_cx">Valor (R$) *</label>
+                    <input type="number" name="valor" id="id_valor_mov_cx" min="0.01" step="0.01" required>
+                </div>
+                <div style="grid-column: span 2;">
+                    <label for="id_motivo_cx">Motivo *</label>
+                    <input type="text" name="motivo" id="id_motivo_cx" placeholder="Ex.: Retirada para cofre, pagamento motoboy, troco..." required>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Registrar no Caixa</button>
+        </form>
+
+        <h3 style="margin: 18px 0 10px; font-size: 0.96rem;">Sangrias e Suprimentos do Caixa #{{ caixa_aberto.pk }}</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Hora</th>
+                        <th>Tipo</th>
+                        <th>Motivo</th>
+                        <th class="text-right">Valor</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in resumo.movimentos %}
+                    <tr>
+                        <td>{{ m.criado_em|date:"H:i" }}</td>
+                        <td>
+                            {% if m.tipo == "SANGRIA" %}
+                            <span class="badge badge-danger">Sangria</span>
+                            {% else %}
+                            <span class="badge badge-success">Suprimento</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ m.motivo }}</td>
+                        <td class="text-right" style="font-weight: 600;">
+                            {% if m.tipo == "SANGRIA" %}-{% else %}+{% endif %} R$ {{ m.valor|floatformat:2 }}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="muted" style="text-align: center;">Nenhuma sangria ou suprimento registrado neste caixa.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Conferência e Fechamento do Caixa #{{ caixa_aberto.pk }}</h2>
+        <p class="muted" style="margin-top: 0;">
+            Confira os valores reais (gaveta + maquininhas + PIX) e clique em <strong>Fechar Caixa</strong>.
+        </p>
+        <form method="post" id="form-fechar-caixa" onsubmit="return confirm('Confirma o fechamento do Caixa #{{ caixa_aberto.pk }}?');">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="fechar">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Modalidade</th>
+                            <th class="text-right">Esperado (Sistema)</th>
+                            <th style="width: 150px;">Conferido (R$)</th>
+                            <th class="text-right">Diferença</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>
+                                <strong>Dinheiro na Gaveta</strong>
+                                <div class="muted">Inclui abertura, suprimentos e sangrias</div>
+                            </td>
+                            <td class="text-right"><strong>R$ {{ resumo.esperado_dinheiro|floatformat:2 }}</strong></td>
+                            <td>
+                                <input type="number" name="conferido_dinheiro" class="conf-input" data-esperado="{{ resumo.esperado_dinheiro|stringformat:'.2f' }}" data-dif="dif-din" value="{{ resumo.esperado_dinheiro|stringformat:'.2f' }}" min="0" step="0.01" required>
+                            </td>
+                            <td class="text-right" id="dif-din">R$ 0,00</td>
+                        </tr>
+                        <tr>
+                            <td><strong>PIX</strong></td>
+                            <td class="text-right"><strong>R$ {{ resumo.esperado_pix|floatformat:2 }}</strong></td>
+                            <td>
+                                <input type="number" name="conferido_pix" class="conf-input" data-esperado="{{ resumo.esperado_pix|stringformat:'.2f' }}" data-dif="dif-pix" value="{{ resumo.esperado_pix|stringformat:'.2f' }}" min="0" step="0.01" required>
+                            </td>
+                            <td class="text-right" id="dif-pix">R$ 0,00</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Cartão de Débito</strong></td>
+                            <td class="text-right"><strong>R$ {{ resumo.esperado_debito|floatformat:2 }}</strong></td>
+                            <td>
+                                <input type="number" name="conferido_debito" class="conf-input" data-esperado="{{ resumo.esperado_debito|stringformat:'.2f' }}" data-dif="dif-deb" value="{{ resumo.esperado_debito|stringformat:'.2f' }}" min="0" step="0.01" required>
+                            </td>
+                            <td class="text-right" id="dif-deb">R$ 0,00</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Cartão de Crédito</strong></td>
+                            <td class="text-right"><strong>R$ {{ resumo.esperado_credito|floatformat:2 }}</strong></td>
+                            <td>
+                                <input type="number" name="conferido_credito" class="conf-input" data-esperado="{{ resumo.esperado_credito|stringformat:'.2f' }}" data-dif="dif-cre" value="{{ resumo.esperado_credito|stringformat:'.2f' }}" min="0" step="0.01" required>
+                            </td>
+                            <td class="text-right" id="dif-cre">R$ 0,00</td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr style="background: var(--surface-alt); font-weight: 700;">
+                            <td>TOTAL GERAL</td>
+                            <td class="text-right">R$ {{ resumo.total_esperado|floatformat:2 }}</td>
+                            <td id="total-conferido-el">R$ {{ resumo.total_esperado|floatformat:2 }}</td>
+                            <td class="text-right" id="dif-total">R$ 0,00</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <div style="margin: 14px 0;">
+                <label for="id_obs_fech">Observação do fechamento</label>
+                <input type="text" name="observacao_fechamento" id="id_obs_fech" placeholder="Opcional (ex.: justificativa de sobra ou falta)">
+            </div>
+
+            <button type="submit" class="btn btn-danger" style="width: 100%;">Confirmar Fechamento do Caixa #{{ caixa_aberto.pk }}</button>
+        </form>
+    </section>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>Histórico de Fechamentos de Caixa</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Caixa</th>
+                    <th>Abertura</th>
+                    <th>Fechamento</th>
+                    <th>Operador</th>
+                    <th class="text-right">Sangrias</th>
+                    <th class="text-right">Diferença</th>
+                    <th class="text-right">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cx in historico_caixas %}
+                <tr>
+                    <td><strong>#{{ cx.pk }}</strong></td>
+                    <td>{{ cx.aberto_em|date:"d/m/Y H:i" }}</td>
+                    <td>{{ cx.fechado_em|date:"d/m/Y H:i" }}</td>
+                    <td>{{ cx.operador.get_username|default:"-" }}</td>
+                    <td class="text-right">R$ {{ cx.total_sangrias|floatformat:2 }}</td>
+                    <td class="text-right">
+                        {% if cx.diferenca_total == 0 %}
+                        <span class="badge badge-success">Batido (R$ 0,00)</span>
+                        {% elif cx.diferenca_total > 0 %}
+                        <span class="badge badge-info">Sobra +R$ {{ cx.diferenca_total|floatformat:2 }}</span>
+                        {% else %}
+                        <span class="badge badge-danger">Falta R$ {{ cx.diferenca_total|floatformat:2 }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right">
+                        <a href="{% url 'vendas:detalhe_caixa' cx.pk %}" class="btn btn-secondary btn-sm">Ver conferência</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="muted" style="text-align: center; padding: 20px;">
+                        Nenhum caixa fechado ainda.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const inputs = document.querySelectorAll(".conf-input");
+    if (!inputs.length) return;
+    const totalConfEl = document.getElementById("total-conferido-el");
+    const difTotalEl = document.getElementById("dif-total");
+
+    function fmt(v) {
+        const sinal = v > 0 ? "+" : (v < 0 ? "-" : "");
+        return sinal + "R$ " + Math.abs(v).toFixed(2).replace(".", ",");
+    }
+
+    function recalcular() {
+        let totalConf = 0;
+        let totalDif = 0;
+        inputs.forEach((inp) => {
+            const esp = parseFloat(inp.dataset.esperado || "0") || 0;
+            const conf = parseFloat(inp.value || "0") || 0;
+            const dif = +(conf - esp).toFixed(2);
+            totalConf += conf;
+            totalDif += dif;
+            const difCell = document.getElementById(inp.dataset.dif);
+            difCell.textContent = fmt(dif);
+            difCell.style.color = dif === 0 ? "var(--success)" : (dif < 0 ? "var(--danger)" : "var(--primary)");
+        });
+        totalConfEl.textContent = "R$ " + totalConf.toFixed(2).replace(".", ",");
+        difTotalEl.textContent = fmt(totalDif);
+        difTotalEl.style.color = totalDif === 0 ? "var(--success)" : (totalDif < 0 ? "var(--danger)" : "var(--primary)");
+    }
+
+    inputs.forEach((inp) => inp.addEventListener("input", recalcular));
+    recalcular();
+})();
+</script>
+{% endblock %}

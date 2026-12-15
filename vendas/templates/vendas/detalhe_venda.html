@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Venda #{{ venda.pk }} | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Venda #{{ venda.pk }}</h1>
+        <p class="page-subtitle">
+            Cliente: {{ venda.cliente.nome|default:"Consumidor final" }}
+            · Criada em {{ venda.criado_em|date:"d/m/Y H:i" }}
+            {% if venda.usuario %}· Vendedor: {{ venda.usuario.get_username }}{% endif %}
+        </p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'vendas:lista' %}" class="btn btn-secondary">Voltar</a>
+        <a href="{% url 'vendas:nova' %}" class="btn btn-primary">+ Nova venda</a>
+        {% if venda.status == "ABERTA" %}
+        <form method="post" action="{% url 'vendas:finalizar' venda.pk %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-success">Finalizar e baixar estoque</button>
+        </form>
+        {% endif %}
+        {% if venda.status != "CANCELADA" %}
+        <form method="post" action="{% url 'vendas:cancelar' venda.pk %}" style="margin: 0;" onsubmit="return confirm('Confirma o cancelamento desta venda? Se já foi finalizada, o estoque será estornado.');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">
+                {% if venda.status == "FINALIZADA" %}Cancelar e estornar estoque{% else %}Cancelar venda{% endif %}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Status</div>
+        <div class="kpi-value" style="font-size: 1.1rem; margin-top: 8px;">
+            {% if venda.status == "FINALIZADA" %}
+            <span class="badge badge-success">{{ venda.get_status_display }}</span>
+            {% elif venda.status == "CANCELADA" %}
+            <span class="badge badge-danger">{{ venda.get_status_display }}</span>
+            {% else %}
+            <span class="badge badge-warning">{{ venda.get_status_display }}</span>
+            {% endif %}
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Forma de pagamento</div>
+        <div class="kpi-value" style="font-size: 1.15rem;">{{ venda.get_forma_pagamento_display }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Desconto</div>
+        <div class="kpi-value">R$ {{ venda.desconto|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Valor total</div>
+        <div class="kpi-value" style="color: var(--primary);">R$ {{ venda.valor_total|floatformat:2 }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Itens da Venda e Movimentação de Estoque</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Produto</th>
+                    <th class="text-right">Quantidade</th>
+                    <th class="text-right">Preço unitário</th>
+                    <th class="text-right">Subtotal</th>
+                    <th>Estoque (Auditoria)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in venda.itens.all %}
+                <tr>
+                    <td>
+                        <strong>{{ item.produto.nome }}</strong>
+                        <div class="muted">SKU: {{ item.produto.sku }}</div>
+                    </td>
+                    <td class="text-right">{{ item.quantidade }} {{ item.produto.unidade }}</td>
+                    <td class="text-right">R$ {{ item.preco_unitario|floatformat:2 }}</td>
+                    <td class="text-right"><strong>R$ {{ item.subtotal|floatformat:2 }}</strong></td>
+                    <td>
+                        {% if item.movimentacao_estoque %}
+                        <span class="badge badge-info">Mov #{{ item.movimentacao_estoque.pk }}</span>
+                        <span class="muted">
+                            {{ item.movimentacao_estoque.saldo_anterior }} &rarr; {{ item.movimentacao_estoque.saldo_posterior }}
+                        </span>
+                        {% if item.movimentacao_estoque.foi_estornada %}
+                        <span class="badge badge-warning">Estornada</span>
+                        {% endif %}
+                        {% else %}
+                        <span class="muted">Aguardando finalização</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if venda.observacao %}
+    <p class="muted" style="margin-top: 14px;"><strong>Observação:</strong> {{ venda.observacao }}</p>
+    {% endif %}
+</div>
+{% endblock %}

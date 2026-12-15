@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+
+{% block title %}Folha de Ponto {{ fp.competencia_label }} — {{ fp.funcionario.nome }} | ERP Empresarial{% endblock %}
+
+{% block extra_head %}
+<style>
+    @media print {
+        .navbar, .no-print { display: none !important; }
+        body { background: #fff; }
+        .card { box-shadow: none; border: 1px solid #ccc; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Folha de Ponto — {{ fp.funcionario.nome }} ({{ fp.competencia_label }})</h1>
+        <p class="page-subtitle">
+            {{ fp.funcionario.cargo }} · Setor: <strong>{{ fp.funcionario.get_setor_display }}</strong>
+            · Horário padrão: {{ fp.funcionario.horario_formatado }}
+            · Salário base: R$ {{ fp.salario_base_referencia|floatformat:2 }} (R$ {{ fp.valor_hora|floatformat:2 }}/h)
+        </p>
+    </div>
+    <div class="actions-row no-print">
+        <a href="{% url 'rh:ponto_lista' %}" class="btn btn-secondary">Voltar às Folhas de Ponto</a>
+        <button type="button" class="btn btn-secondary" onclick="window.print()">Imprimir / PDF</button>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Salário pelas Horas ({{ fp.horas_trabalhadas }}h / {{ fp.horas_previstas }}h)</div>
+        <div class="kpi-value">R$ {{ fp.valor_salario_horas|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Horas Extras ({{ fp.horas_extras_50 }}h 50% · {{ fp.horas_extras_100 }}h 100%)</div>
+        <div class="kpi-value" style="color: var(--primary);">+ R$ {{ fp.valor_extras|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Desconto Faltas/Atrasos ({{ fp.horas_falta }}h)</div>
+        <div class="kpi-value" style="color: var(--danger);">- R$ {{ fp.valor_descontos_falta|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Salário Total Apurado (FGTS 8%: R$ {{ fp.fgts_apurado|floatformat:2 }})</div>
+        <div class="kpi-value" style="color: var(--success);">R$ {{ fp.valor_total_apurado|floatformat:2 }}</div>
+    </div>
+</div>
+
+{% if fp.status == "LANCADA" %}
+<div class="card" style="border-color: #bbf7d0; background: #f0fdf4;">
+    <h2 style="color: var(--success);">Folha de Ponto Lançada no Financeiro e na DRE</h2>
+    <p style="margin: 0;">
+        {% if fp.lancamento_folha %}
+        <strong>Folha de Pagamento:</strong> Lançamento RH #{{ fp.lancamento_folha.pk }} (R$ {{ fp.lancamento_folha.valor_liquido|floatformat:2 }})
+        {% if fp.lancamento_folha.conta_pagar %} · Conta a Pagar #{{ fp.lancamento_folha.conta_pagar.pk }} ({{ fp.lancamento_folha.conta_pagar.get_status_display }}){% endif %}
+        {% endif %}
+        {% if fp.lancamento_fgts %}
+        <br><strong>FGTS (8%):</strong> Lançamento RH #{{ fp.lancamento_fgts.pk }} (R$ {{ fp.lancamento_fgts.valor_liquido|floatformat:2 }})
+        {% if fp.lancamento_fgts.conta_pagar %} · Conta a Pagar #{{ fp.lancamento_fgts.conta_pagar.pk }} ({{ fp.lancamento_fgts.conta_pagar.get_status_display }}){% endif %}
+        {% endif %}
+    </p>
+</div>
+{% else %}
+<div class="grid grid-2 no-print" style="align-items: start;">
+    <section class="card">
+        <h2>Gerar Lançamento na Folha, Contas a Pagar e DRE</h2>
+        <p class="muted" style="margin-top: 0;">
+            Confirma o cálculo de <strong>R$ {{ fp.valor_total_apurado|floatformat:2 }}</strong> e gera automaticamente o Contas a Pagar e o lançamento contábil na DRE ({{ fp.funcionario.get_setor_display }}).
+        </p>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="lancar_financeiro">
+            <div class="grid grid-2" style="margin-bottom: 12px;">
+                <div>
+                    <label for="id_venc_folha">Vencimento do Salário *</label>
+                    <input type="date" name="data_vencimento" id="id_venc_folha" value="{{ hoje_iso }}" required>
+                </div>
+                <div>
+                    <label for="id_forma_pgto">Forma de pagamento</label>
+                    <select name="forma_pagamento" id="id_forma_pgto">
+                        {% for codigo, rotulo in formas_pagamento %}
+                        <option value="{{ codigo }}" {% if codigo == "PIX" %}selected{% endif %}>{{ rotulo }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="id_venc_fgts">Vencimento do FGTS (8%)</label>
+                    <input type="date" name="data_vencimento_fgts" id="id_venc_fgts" value="{{ hoje_iso }}">
+                </div>
+                <div style="display: flex; flex-direction: column; justify-content: center; gap: 6px; padding-top: 14px;">
+                    <label style="display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer;">
+                        <input type="checkbox" name="incluir_fgts" checked> Gerar guia de FGTS (R$ {{ fp.fgts_apurado|floatformat:2 }})
+                    </label>
+                    <label style="display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer;">
+                        <input type="checkbox" name="pago_a_vista"> Salário já pago à vista (no ato)
+                    </label>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-success" style="width: 100%;">
+                Lançar Salário da Folha de Ponto no Financeiro e DRE
+            </button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Ajustar Totais de Horas do Mês</h2>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="atualizar_totais">
+            <div class="grid grid-3" style="margin-bottom: 12px;">
+                <div>
+                    <label>Horas previstas</label>
+                    <input type="number" name="horas_previstas" value="{{ fp.horas_previstas|stringformat:'.2f' }}" min="1" step="0.01" required>
+                </div>
+                <div>
+                    <label>Horas trabalhadas</label>
+                    <input type="number" name="horas_trabalhadas" value="{{ fp.horas_trabalhadas|stringformat:'.2f' }}" min="0" step="0.01" required>
+                </div>
+                <div>
+                    <label>Extras 50%</label>
+                    <input type="number" name="horas_extras_50" value="{{ fp.horas_extras_50|stringformat:'.2f' }}" min="0" step="0.01">
+                </div>
+                <div>
+                    <label>Extras 100%</label>
+                    <input type="number" name="horas_extras_100" value="{{ fp.horas_extras_100|stringformat:'.2f' }}" min="0" step="0.01">
+                </div>
+                <div>
+                    <label>Faltas (h)</label>
+                    <input type="number" name="horas_falta" value="{{ fp.horas_falta|stringformat:'.2f' }}" min="0" step="0.01">
+                </div>
+                <div>
+                    <label>Observação</label>
+                    <input type="text" name="observacao" value="{{ fp.observacao }}">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-secondary">Recalcular Salário</button>
+        </form>
+    </section>
+</div>
+
+<div class="card no-print">
+    <h2>Registrar Dia no Espelho de Ponto (opcional — recalcula totais automaticamente)</h2>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="adicionar_registro">
+        <div class="grid grid-4" style="margin-bottom: 12px;">
+            <div>
+                <label>Data *</label>
+                <input type="date" name="data" value="{{ data_padrao_reg }}" required>
+            </div>
+            <div>
+                <label>Entrada</label>
+                <input type="time" name="entrada" value="{{ fp.funcionario.horario_entrada|time:'H:i'|default:'08:00' }}">
+            </div>
+            <div>
+                <label>Saída</label>
+                <input type="time" name="saida" value="{{ fp.funcionario.horario_saida|time:'H:i'|default:'17:00' }}">
+            </div>
+            <div>
+                <label>Intervalo (minutos)</label>
+                <input type="number" name="intervalo_minutos" value="60" min="0" max="240">
+            </div>
+        </div>
+        <div class="actions-row" style="justify-content: space-between;">
+            <div class="actions-row">
+                <label style="display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer;">
+                    <input type="checkbox" name="feriado_ou_domingo"> Domingo / Feriado (Hora Extra 100%)
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer;">
+                    <input type="checkbox" name="falta"> Marcar Falta no dia
+                </label>
+            </div>
+            <button type="submit" class="btn btn-primary">+ Registrar dia no ponto</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>Espelho de Ponto Diário ({{ registros|length }} dia(s) lançado(s))</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Data</th>
+                    <th>Entrada</th>
+                    <th>Saída</th>
+                    <th>Intervalo</th>
+                    <th>Tipo</th>
+                    <th class="text-right">Horas no Dia</th>
+                    <th class="text-right no-print">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in registros %}
+                <tr>
+                    <td><strong>{{ r.data|date:"d/m/Y" }}</strong></td>
+                    <td>{{ r.entrada|time:"H:i"|default:"-" }}</td>
+                    <td>{{ r.saida|time:"H:i"|default:"-" }}</td>
+                    <td>{{ r.intervalo_minutos }} min</td>
+                    <td>
+                        {% if r.falta %}
+                        <span class="badge badge-danger">Falta</span>
+                        {% elif r.feriado_ou_domingo %}
+                        <span class="badge badge-info">Dom/Feriado (100%)</span>
+                        {% else %}
+                        <span class="badge badge-success">Normal</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right"><strong>{{ r.horas_dia }}h</strong></td>
+                    <td class="text-right no-print">
+                        {% if fp.status == "ABERTA" %}
+                        <form method="post" style="margin: 0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="acao" value="excluir_registro">
+                            <input type="hidden" name="registro_id" value="{{ r.pk }}">
+                            <button type="submit" class="btn btn-danger btn-sm">&times;</button>
+                        </form>
+                        {% else %}
+                        <span class="muted">-</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="muted" style="text-align: center; padding: 20px;">
+                        Nenhum dia detalhado registrado (folha apurada pelo total de horas do mês).
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

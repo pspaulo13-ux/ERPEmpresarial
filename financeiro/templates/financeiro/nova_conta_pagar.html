@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block title %}Lançar Despesa / Conta Programada | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Lançar Despesa / Nota Avulsa / Conta Programada</h1>
+        <p class="page-subtitle">
+            Cadastre contas fixas mensais (Água, Luz, Internet, Aluguel) para meses à frente com pagamento programado, ou notas avulsas à vista / parceladas.
+        </p>
+    </div>
+    <a href="{% url 'financeiro:contas_pagar' %}" class="btn btn-secondary">Voltar ao Contas a Pagar</a>
+</div>
+
+<div class="card" style="padding: 14px 20px;">
+    <div class="actions-row">
+        <span class="muted" style="font-weight: 600;">Atalhos rápidos (programação mensal):</span>
+        <button type="button" class="btn btn-secondary btn-sm btn-atalho" data-cat="ENERGIA" data-desc="Conta de Energia Elétrica (Luz)">Energia (Luz)</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-atalho" data-cat="AGUA" data-desc="Conta de Água / Saneamento">Água</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-atalho" data-cat="INTERNET_TELEFONE" data-desc="Internet e Telefone">Internet / Telefone</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-atalho" data-cat="ALUGUEL" data-desc="Aluguel do Imóvel">Aluguel</button>
+    </div>
+</div>
+
+<form method="post" class="card">
+    {% csrf_token %}
+    <div class="grid grid-3" style="margin-bottom: 16px;">
+        <div style="grid-column: span 2;">
+            <label for="id_descricao">Descrição *</label>
+            <input type="text" name="descricao" id="id_descricao" placeholder="Ex.: Conta de Luz (CEMIG/CPFL), Conta de Água, Aluguel..." required>
+        </div>
+        <div>
+            <label for="id_valor" id="label-valor">Valor (R$) *</label>
+            <input type="number" name="valor" id="id_valor" min="0.01" step="0.01" required>
+        </div>
+        <div>
+            <label for="id_categoria">Categoria</label>
+            <select name="categoria" id="id_categoria">
+                {% for codigo, rotulo in categorias %}
+                <option value="{{ codigo }}" {% if codigo == "NOTA_AVULSA" %}selected{% endif %}>{{ rotulo }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="id_conta_contabil">Conta contábil / linha da DRE (opcional)</label>
+            <select name="conta_contabil" id="id_conta_contabil">
+                <option value="">Automático pela categoria</option>
+                {% for cc in contas_despesa %}
+                <option value="{{ cc.pk }}">{{ cc.codigo }} — {{ cc.nome }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="id_fornecedor">Fornecedor / Concessionária (opcional)</label>
+            <select name="fornecedor" id="id_fornecedor">
+                <option value="">Sem fornecedor vinculado</option>
+                {% for f in fornecedores %}
+                <option value="{{ f.pk }}">{{ f.nome }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="id_condicao">Modo de lançamento</label>
+            <select name="condicao_pagamento" id="id_condicao">
+                <option value="RECORRENTE">Despesa mensal programada (meses à frente)</option>
+                <option value="A_PRAZO">A prazo (dividir em parcelas)</option>
+                <option value="A_VISTA">À vista (Pago no ato)</option>
+            </select>
+        </div>
+        <div>
+            <label for="id_forma">Forma de pagamento</label>
+            <select name="forma_pagamento" id="id_forma">
+                {% for codigo, rotulo in formas_pagamento %}
+                <option value="{{ codigo }}">{{ rotulo }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="id_documento">Documento / Código da conta</label>
+            <input type="text" name="documento_referencia" id="id_documento" placeholder="Ex.: Instalação 12345 ou NF 90">
+        </div>
+    </div>
+
+    <div id="box-recorrente" class="grid grid-3" style="margin-bottom: 16px; padding-top: 12px; border-top: 1px solid var(--border);">
+        <div>
+            <label for="id_qtd_meses">Quantos meses à frente programar *</label>
+            <input type="number" name="quantidade_meses" id="id_qtd_meses" value="12" min="1" max="60">
+        </div>
+        <div>
+            <label for="id_vencimento_rec">Data do 1º vencimento *</label>
+            <input type="date" name="primeiro_vencimento" id="id_vencimento_rec" value="{{ vencimento_padrao }}">
+        </div>
+        <div>
+            <label for="id_prog_rec">Data do 1º pagamento programado</label>
+            <input type="date" name="data_pagamento_programado" id="id_prog_rec" value="{{ vencimento_padrao }}">
+        </div>
+    </div>
+
+    <div id="previa-recorrente" style="margin-bottom: 16px; padding: 11px 14px; border-radius: 8px; background: #eff6ff; color: #1e40af; font-size: 0.9rem; font-weight: 500;"></div>
+
+    <div id="box-prazo" class="grid grid-4" style="display: none; margin-bottom: 16px; padding-top: 12px; border-top: 1px solid var(--border);">
+        <div>
+            <label for="id_data_emissao">Data de emissão</label>
+            <input type="date" name="data_emissao" id="id_data_emissao" value="{{ hoje }}">
+        </div>
+        <div>
+            <label for="id_parcelas">Parcelas</label>
+            <input type="number" name="quantidade_parcelas" id="id_parcelas" value="1" min="1" max="60">
+        </div>
+        <div>
+            <label for="id_vencimento_prazo">1º vencimento</label>
+            <input type="date" name="primeiro_vencimento" id="id_vencimento_prazo" value="{{ vencimento_padrao }}" disabled>
+        </div>
+        <div>
+            <label for="id_prog_prazo">Pagamento programado</label>
+            <input type="date" name="data_pagamento_programado" id="id_prog_prazo" value="{{ vencimento_padrao }}" disabled>
+        </div>
+        <input type="hidden" name="intervalo_dias" value="30">
+    </div>
+
+    <div id="box-avista" style="display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 8px; background: var(--success-bg); color: var(--success); font-weight: 600;">
+        Pagamento à vista selecionado: este lançamento já será salvo como PAGO NO ATO no Contas a Pagar e contabilizado na DRE de hoje.
+    </div>
+
+    <div style="margin-bottom: 18px;">
+        <label for="id_obs">Observação</label>
+        <input type="text" name="observacao" id="id_obs" placeholder="Ex.: Valor estimado, ajustar quando chegar a fatura mensal">
+    </div>
+
+    <div class="actions-row" style="justify-content: flex-end;">
+        <a href="{% url 'financeiro:contas_pagar' %}" class="btn btn-secondary">Cancelar</a>
+        <button type="submit" class="btn btn-success" id="btn-salvar-conta">Programar despesas mensais</button>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const condicao = document.getElementById("id_condicao");
+    const categoria = document.getElementById("id_categoria");
+    const descricao = document.getElementById("id_descricao");
+    const valorInput = document.getElementById("id_valor");
+    const labelValor = document.getElementById("label-valor");
+
+    const boxRecorrente = document.getElementById("box-recorrente");
+    const previaRecorrente = document.getElementById("previa-recorrente");
+    const qtdMesesInput = document.getElementById("id_qtd_meses");
+    const vencRec = document.getElementById("id_vencimento_rec");
+    const progRec = document.getElementById("id_prog_rec");
+
+    const boxPrazo = document.getElementById("box-prazo");
+    const vencPrazo = document.getElementById("id_vencimento_prazo");
+    const progPrazo = document.getElementById("id_prog_prazo");
+
+    const boxAvista = document.getElementById("box-avista");
+    const btnSalvar = document.getElementById("btn-salvar-conta");
+
+    function formatarMoeda(v) {
+        return "R$ " + Number(v || 0).toFixed(2).replace(".", ",");
+    }
+
+    function atualizarPrevia() {
+        const modo = condicao.value;
+        const val = parseFloat(valorInput.value || "0") || 0;
+        const meses = Math.max(1, parseInt(qtdMesesInput.value || "1", 10) || 1);
+
+        if (modo === "RECORRENTE") {
+            previaRecorrente.textContent =
+                `Serão agendadas ${meses} conta(s) mensal(is) de ${formatarMoeda(val)} ` +
+                `(total previsto: ${formatarMoeda(val * meses)}). Cada mês entrará automaticamente na DRE do respectivo mês e poderá ter o valor ajustado quando a fatura chegar.`;
+        }
+    }
+
+    function atualizarModo() {
+        const modo = condicao.value;
+        const isRec = modo === "RECORRENTE";
+        const isPrazo = modo === "A_PRAZO";
+        const isAvista = modo === "A_VISTA";
+
+        boxRecorrente.style.display = isRec ? "grid" : "none";
+        previaRecorrente.style.display = isRec ? "block" : "none";
+        boxPrazo.style.display = isPrazo ? "grid" : "none";
+        boxAvista.style.display = isAvista ? "block" : "none";
+
+        vencRec.disabled = !isRec;
+        progRec.disabled = !isRec;
+        qtdMesesInput.disabled = !isRec;
+
+        vencPrazo.disabled = !isPrazo;
+        progPrazo.disabled = !isPrazo;
+
+        labelValor.textContent = isRec ? "Valor mensal estimado/fixo (R$) *" : "Valor total (R$) *";
+        btnSalvar.textContent = isRec
+            ? "Programar despesas mensais"
+            : (isAvista ? "Registrar lançamento pago à vista" : "Salvar lançamento no Contas a Pagar");
+
+        atualizarPrevia();
+    }
+
+    document.querySelectorAll(".btn-atalho").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            categoria.value = btn.dataset.cat;
+            descricao.value = btn.dataset.desc;
+            condicao.value = "RECORRENTE";
+            atualizarModo();
+            valorInput.focus();
+        });
+    });
+
+    vencRec.addEventListener("change", () => {
+        if (!progRec.value) progRec.value = vencRec.value;
+    });
+
+    condicao.addEventListener("change", atualizarModo);
+    valorInput.addEventListener("input", atualizarPrevia);
+    qtdMesesInput.addEventListener("input", atualizarPrevia);
+
+    atualizarModo();
+})();
+</script>
+{% endblock %}

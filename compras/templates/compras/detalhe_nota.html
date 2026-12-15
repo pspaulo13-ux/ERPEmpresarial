@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block title %}{{ nota.documento_referencia }} | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ nota.documento_referencia }}</h1>
+        <p class="page-subtitle">
+            {% if nota.fornecedor %}Fornecedor: {{ nota.fornecedor.nome }}{% else %}{{ nota.descricao_avulsa|default:"Nota avulsa" }}{% endif %}
+            · {{ nota.get_tipo_nota_display }}
+            · Emissão: {{ nota.data_emissao|date:"d/m/Y" }}
+            {% if nota.data_entrada %}· Lançada em {{ nota.data_entrada|date:"d/m/Y H:i" }}{% endif %}
+        </p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'compras:lista' %}" class="btn btn-secondary">Voltar</a>
+        <a href="{% url 'financeiro:contas_pagar' %}" class="btn btn-secondary">Contas a Pagar</a>
+        <a href="{% url 'compras:nova' %}" class="btn btn-primary">+ Nova NF</a>
+        {% if nota.status == "RASCUNHO" %}
+        <form method="post" action="{% url 'compras:lancar' nota.pk %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-success">Lançar agora</button>
+        </form>
+        {% endif %}
+        {% if nota.status != "CANCELADA" %}
+        <form method="post" action="{% url 'compras:cancelar' nota.pk %}" style="margin: 0;" onsubmit="return confirm('Confirma o cancelamento desta nota fiscal? Estoque e contas a pagar vinculados serão estornados/cancelados.');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">
+                {% if nota.status == "LANCADA" %}Cancelar NF (estornar){% else %}Cancelar NF{% endif %}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Status</div>
+        <div class="kpi-value" style="font-size: 1.1rem; margin-top: 8px;">
+            {% if nota.status == "LANCADA" %}
+            <span class="badge badge-success">{{ nota.get_status_display }}</span>
+            {% elif nota.status == "CANCELADA" %}
+            <span class="badge badge-danger">{{ nota.get_status_display }}</span>
+            {% else %}
+            <span class="badge badge-warning">{{ nota.get_status_display }}</span>
+            {% endif %}
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Condição financeira</div>
+        <div class="kpi-value" style="font-size: 1.05rem; margin-top: 8px;">
+            {% if nota.condicao_pagamento == "A_VISTA" %}
+            <span class="badge badge-success">Pago à vista (no ato)</span>
+            {% else %}
+            <span class="badge badge-info">A prazo ({{ nota.quantidade_parcelas }}x)</span>
+            {% endif %}
+            <div class="muted" style="margin-top: 4px;">{{ nota.get_forma_pagamento_display }}</div>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Chave de acesso</div>
+        <div class="kpi-value" style="font-size: 0.9rem; word-break: break-all;">{{ nota.chave_acesso|default:"Não informada" }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Valor total</div>
+        <div class="kpi-value" style="color: var(--primary);">R$ {{ nota.valor_total|floatformat:2 }}</div>
+    </div>
+</div>
+
+{% if nota.tipo_nota == "COM_ESTOQUE" or nota.itens.all %}
+<div class="card">
+    <h2>Itens da Nota e Entrada no Estoque</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Produto</th>
+                    <th class="text-right">Quantidade</th>
+                    <th class="text-right">Custo unitário</th>
+                    <th class="text-right">Subtotal</th>
+                    <th>Estoque (Auditoria)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in nota.itens.all %}
+                <tr>
+                    <td>
+                        <strong>{{ item.produto.nome|default:item.nome_produto }}</strong>
+                        {% if item.produto_criado_automaticamente %}
+                        <span class="badge badge-success">Produto cadastrado na NF</span>
+                        {% endif %}
+                        <div class="muted">SKU: {{ item.produto.sku|default:item.sku_produto }}</div>
+                    </td>
+                    <td class="text-right">{{ item.quantidade }} {{ item.unidade_produto }}</td>
+                    <td class="text-right">R$ {{ item.custo_unitario|floatformat:2 }}</td>
+                    <td class="text-right"><strong>R$ {{ item.subtotal|floatformat:2 }}</strong></td>
+                    <td>
+                        {% if item.movimentacao_estoque %}
+                        <span class="badge badge-info">Mov #{{ item.movimentacao_estoque.pk }}</span>
+                        <span class="muted">
+                            {{ item.movimentacao_estoque.saldo_anterior }} &rarr; {{ item.movimentacao_estoque.saldo_posterior }}
+                        </span>
+                        {% if item.movimentacao_estoque.foi_estornada %}
+                        <span class="badge badge-warning">Estornada</span>
+                        {% endif %}
+                        {% else %}
+                        <span class="muted">Aguardando lançamento</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>Lançamentos no Financeiro (Contas a Pagar)</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Descrição</th>
+                    <th>Parcela</th>
+                    <th>Vencimento</th>
+                    <th>Forma</th>
+                    <th>Status</th>
+                    <th class="text-right">Valor</th>
+                    <th class="text-right">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for conta in nota.contas_pagar.all %}
+                <tr>
+                    <td><strong>{{ conta.descricao }}</strong></td>
+                    <td>{{ conta.parcela_label }}</td>
+                    <td>
+                        {{ conta.data_vencimento|date:"d/m/Y" }}
+                        {% if conta.data_pagamento %}
+                        <div class="muted">Pago em {{ conta.data_pagamento|date:"d/m/Y" }}</div>
+                        {% endif %}
+                    </td>
+                    <td>{{ conta.get_forma_pagamento_display }}</td>
+                    <td>
+                        {% if conta.status == "PAGA" %}
+                            {% if conta.pago_a_vista %}
+                            <span class="badge badge-success">Pago à vista (no ato)</span>
+                            {% else %}
+                            <span class="badge badge-success">Paga</span>
+                            {% endif %}
+                        {% elif conta.status == "CANCELADA" %}
+                        <span class="badge badge-danger">Cancelada</span>
+                        {% else %}
+                        <span class="badge badge-warning">Em aberto</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right"><strong>R$ {{ conta.valor|floatformat:2 }}</strong></td>
+                    <td class="text-right">
+                        {% if conta.status == "ABERTA" %}
+                        <form method="post" action="{% url 'financeiro:baixar_conta' conta.pk %}" style="margin: 0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-success btn-sm">Dar baixa (pagar)</button>
+                        </form>
+                        {% else %}
+                        <span class="muted">-</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="muted" style="text-align: center; padding: 18px;">
+                        Nenhum lançamento financeiro gerado ainda (lançamentos são criados automaticamente ao lançar a nota).
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if nota.observacao %}
+    <p class="muted" style="margin-top: 14px;"><strong>Observação:</strong> {{ nota.observacao }}</p>
+    {% endif %}
+</div>
+{% endblock %}

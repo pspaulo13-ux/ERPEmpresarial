@@ -1,0 +1,166 @@
+{% extends "rh/app_ponto/base_app.html" %}
+
+{% block title %}Minha Folha de Ponto | Meu Ponto{% endblock %}
+
+{% block extra_head %}
+<style>
+    .mini-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .mini-kpi {
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+    }
+    .mini-kpi-label {
+        font-size: 0.76rem;
+        color: var(--muted);
+        font-weight: 600;
+    }
+    .mini-kpi-val {
+        font-size: 1.15rem;
+        font-weight: 800;
+        margin-top: 2px;
+    }
+    .espelho-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.84rem;
+    }
+    .espelho-table th, .espelho-table td {
+        padding: 8px 6px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+    }
+    .espelho-table th {
+        color: var(--muted);
+        font-size: 0.75rem;
+        text-transform: uppercase;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="app-card no-print">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <h2 style="margin: 0;">Minha Folha de Ponto</h2>
+        {% if folha %}
+        <button type="button" onclick="window.print()" class="btn btn-secondary btn-sm">Imprimir / PDF</button>
+        {% endif %}
+    </div>
+    <form method="get" style="display: grid; grid-template-columns: 1fr 100px auto; gap: 8px; align-items: end;">
+        <div>
+            <label for="id_mes_f">Mês</label>
+            <select name="mes" id="id_mes_f">
+                {% for num, sigla, nome in meses_choices %}
+                <option value="{{ num }}" {% if num == mes_sel %}selected{% endif %}>{{ nome }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="id_ano_f">Ano</label>
+            <input type="number" name="ano" id="id_ano_f" value="{{ ano_sel }}" min="2020" max="2040">
+        </div>
+        <button type="submit" class="btn btn-primary">Ver</button>
+    </form>
+
+    {% if folhas_disponiveis %}
+    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;">
+        {% for f in folhas_disponiveis %}
+        <a href="?mes={{ f.competencia_mes }}&ano={{ f.competencia_ano }}" class="btn btn-sm {% if f.competencia_mes == mes_sel and f.competencia_ano == ano_sel %}btn-primary{% else %}btn-secondary{% endif %}">
+            {{ f.competencia_label }}
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+{% if folha %}
+<div class="app-card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div>
+            <h2 style="margin: 0;">Competência {{ folha.competencia_label }}</h2>
+            <div class="muted" style="font-size: 0.82rem;">{{ funcionario.nome }} · Jornada: {{ funcionario.horario_formatado }}</div>
+        </div>
+        <span class="badge {% if folha.status == 'LANCADA' %}badge-ok{% else %}badge-info{% endif %}">
+            {{ folha.get_status_display }}
+        </span>
+    </div>
+
+    <div class="mini-kpi-grid">
+        <div class="mini-kpi">
+            <div class="mini-kpi-label">Horas Trabalhadas</div>
+            <div class="mini-kpi-val" style="color: var(--primary);">{{ folha.horas_trabalhadas }}h</div>
+            <div class="muted" style="font-size: 0.74rem;">Previstas: {{ folha.horas_previstas }}h</div>
+        </div>
+        <div class="mini-kpi">
+            <div class="mini-kpi-label">Horas Extras</div>
+            <div class="mini-kpi-val" style="color: var(--success);">
+                {{ folha.horas_extras_50 }}h <span class="muted" style="font-size: 0.74rem;">(50%)</span>
+            </div>
+            <div class="muted" style="font-size: 0.74rem;">100%: {{ folha.horas_extras_100 }}h</div>
+        </div>
+        <div class="mini-kpi">
+            <div class="mini-kpi-label">Faltas / Atrasos</div>
+            <div class="mini-kpi-val" style="color: var(--danger);">{{ folha.horas_falta }}h</div>
+            <div class="muted" style="font-size: 0.74rem;">Desconto: R$ {{ folha.valor_descontos_falta|floatformat:2 }}</div>
+        </div>
+        <div class="mini-kpi">
+            <div class="mini-kpi-label">Salário Apurado</div>
+            <div class="mini-kpi-val" style="color: var(--success);">R$ {{ folha.valor_total_apurado|floatformat:2 }}</div>
+            <div class="muted" style="font-size: 0.74rem;">Valor/hora: R$ {{ folha.valor_hora|floatformat:2 }}</div>
+        </div>
+    </div>
+
+    <h3 style="font-size: 0.92rem; margin: 10px 0 6px;">Espelho Diário de Marcações</h3>
+    <div style="overflow-x: auto;">
+        <table class="espelho-table">
+            <thead>
+                <tr>
+                    <th>Data</th>
+                    <th>Entrada</th>
+                    <th>Saída</th>
+                    <th>Int.</th>
+                    <th>Horas</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in registros %}
+                <tr>
+                    <td>
+                        <strong>{{ r.data|date:"d/m" }}</strong>
+                        {% if r.feriado_ou_domingo %}<span class="badge badge-warn">100%</span>{% endif %}
+                    </td>
+                    {% if r.falta %}
+                    <td colspan="4"><span class="badge badge-err">Falta</span> {% if r.observacao %}<span class="muted">{{ r.observacao }}</span>{% endif %}</td>
+                    {% else %}
+                    <td>{{ r.entrada|time:"H:i"|default:"—" }}</td>
+                    <td>{{ r.saida|time:"H:i"|default:"—" }}</td>
+                    <td class="muted">{{ r.intervalo_minutos }}m</td>
+                    <td><strong>{{ r.horas_dia }}h</strong></td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="muted" style="text-align: center; padding: 16px;">
+                        Sem registros diários detalhados nesta competência.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="app-card" style="text-align: center; padding: 24px 16px;">
+    <p class="muted" style="margin: 0;">
+        Ainda não há folha de ponto aberta para <strong>{{ mes_sel|stringformat:"02d" }}/{{ ano_sel }}</strong>.<br>
+        Assim que você registrar sua primeira batida do mês, o espelho aparecerá aqui automaticamente.
+    </p>
+</div>
+{% endif %}
+{% endblock %}

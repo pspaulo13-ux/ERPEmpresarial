@@ -1,0 +1,425 @@
+{% extends "base.html" %}
+
+{% block title %}Entrada de Nota Fiscal | ERP Empresarial{% endblock %}
+
+{% block extra_head %}
+<style>
+    .nf-item-card {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 14px;
+        margin-bottom: 12px;
+        background: var(--surface-alt);
+    }
+    .nf-item-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+    .novo-produto-box {
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px dashed var(--border);
+    }
+    .resumo-nf {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 14px;
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        margin-top: 16px;
+    }
+    .resumo-nf strong { font-size: 1.3rem; color: var(--primary); }
+    .aviso-avista {
+        margin-top: 12px;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: var(--success-bg);
+        color: var(--success);
+        font-weight: 600;
+        font-size: 0.92rem;
+    }
+    .previa-parcelas {
+        margin-top: 12px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        font-size: 0.88rem;
+        color: var(--muted);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Entrada de Nota Fiscal</h1>
+        <p class="page-subtitle">
+            Lance NF de compra (alimenta estoque + contas a pagar) ou Nota Avulsa, com pagamento a prazo ou à vista (no ato).
+        </p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'compras:lista' %}" class="btn btn-secondary">Ver notas fiscais</a>
+        <a href="{% url 'financeiro:contas_pagar' %}" class="btn btn-secondary">Contas a Pagar</a>
+    </div>
+</div>
+
+{{ produtos_json|json_script:"nf-produtos-data" }}
+{{ categorias_json|json_script:"nf-categorias-data" }}
+{{ unidades_json|json_script:"nf-unidades-data" }}
+
+<form method="post" id="form-nf">
+    {% csrf_token %}
+
+    <section class="card">
+        <h2>Dados da Nota Fiscal</h2>
+        <div class="grid grid-4">
+            <div style="grid-column: span 2;">
+                <label for="id_tipo_nota">Tipo de lançamento *</label>
+                <select name="tipo_nota" id="id_tipo_nota">
+                    {% for codigo, rotulo in tipo_choices %}
+                    <option value="{{ codigo }}">{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="grid-column: span 2;">
+                <label for="id_fornecedor" id="label-fornecedor">Fornecedor *</label>
+                <select name="fornecedor" id="id_fornecedor" required>
+                    <option value="">Selecione um fornecedor...</option>
+                    {% for f in fornecedores %}
+                    <option value="{{ f.pk }}">{{ f.nome }}{% if f.documento %} ({{ f.documento }}){% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="id_numero">Número da NF *</label>
+                <input type="text" name="numero" id="id_numero" placeholder="Ex.: 001245" required>
+            </div>
+            <div>
+                <label for="id_serie">Série</label>
+                <input type="text" name="serie" id="id_serie" value="1">
+            </div>
+            <div>
+                <label for="id_data_emissao">Data de emissão</label>
+                <input type="date" name="data_emissao" id="id_data_emissao" value="{{ hoje }}">
+            </div>
+            <div>
+                <label for="id_observacao">Observação</label>
+                <input type="text" name="observacao" id="id_observacao" placeholder="Opcional">
+            </div>
+            <div style="grid-column: span 4;" id="box-chave-acesso">
+                <label for="id_chave_acesso">Chave de acesso (opcional)</label>
+                <input type="text" name="chave_acesso" id="id_chave_acesso" maxlength="44" placeholder="44 dígitos da NF-e">
+            </div>
+        </div>
+
+        <div id="box-nota-avulsa" class="grid grid-3" style="display: none; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border);">
+            <div style="grid-column: span 2;">
+                <label for="id_descricao_avulsa">Descrição da nota avulsa</label>
+                <input type="text" name="descricao_avulsa" id="id_descricao_avulsa" placeholder="Ex.: Compra avulsa de material, frete, manutenção...">
+            </div>
+            <div>
+                <label for="id_valor_avulso">Valor total da nota avulsa (R$) *</label>
+                <input type="number" name="valor_avulso" id="id_valor_avulso" min="0.01" step="0.01" placeholder="0,00">
+            </div>
+        </div>
+    </section>
+
+    <section class="card" id="secao-itens-estoque">
+        <div class="page-header" style="margin-bottom: 14px;">
+            <h2 style="margin: 0;">Itens da Nota Fiscal (Entrada no Estoque)</h2>
+            <button type="button" id="btn-adicionar-item" class="btn btn-primary btn-sm">+ Adicionar item</button>
+        </div>
+
+        <div id="itens-container"></div>
+
+        <div class="resumo-nf">
+            <span class="muted">Valor total dos itens da nota</span>
+            <strong id="nf-total">R$ 0,00</strong>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Financeiro (Contas a Pagar)</h2>
+        <div class="grid grid-3">
+            <div>
+                <label for="id_condicao_pagamento">Condição de pagamento</label>
+                <select name="condicao_pagamento" id="id_condicao_pagamento">
+                    {% for codigo, rotulo in condicao_choices %}
+                    <option value="{{ codigo }}">{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="id_forma_pagamento">Forma de pagamento</label>
+                <select name="forma_pagamento" id="id_forma_pagamento">
+                    {% for codigo, rotulo in formas_pagamento %}
+                    <option value="{{ codigo }}">{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label>Valor financeiro previsto</label>
+                <div style="padding: 8px 10px; font-weight: 700; font-size: 1.08rem; color: var(--primary);" id="nf-total-financeiro">R$ 0,00</div>
+            </div>
+        </div>
+
+        <div id="box-pagamento-prazo" class="grid grid-3" style="margin-top: 14px;">
+            <div>
+                <label for="id_quantidade_parcelas">Parcelas</label>
+                <input type="number" name="quantidade_parcelas" id="id_quantidade_parcelas" value="1" min="1" max="60">
+            </div>
+            <div>
+                <label for="id_primeiro_vencimento">1º vencimento</label>
+                <input type="date" name="primeiro_vencimento" id="id_primeiro_vencimento" value="{{ vencimento_padrao }}">
+            </div>
+            <div>
+                <label for="id_intervalo_dias">Intervalo entre parcelas (dias)</label>
+                <input type="number" name="intervalo_dias" id="id_intervalo_dias" value="30" min="1">
+            </div>
+        </div>
+
+        <div id="previa-parcelas" class="previa-parcelas"></div>
+
+        <div id="box-pagamento-avista" class="aviso-avista" style="display: none;">
+            Pagamento à vista selecionado: ao dar entrada nesta nota, o lançamento já será registrado e exibido como PAGO NO ATO no Contas a Pagar.
+        </div>
+
+        <div class="actions-row" style="margin-top: 18px; justify-content: flex-end;">
+            <button type="submit" name="acao" value="rascunho" class="btn btn-secondary">
+                Salvar rascunho
+            </button>
+            <button type="submit" name="acao" value="lancar" class="btn btn-success" id="btn-submit-lancar">
+                Dar entrada na NF (estoque + contas a pagar)
+            </button>
+        </div>
+    </section>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const produtos = JSON.parse(document.getElementById("nf-produtos-data").textContent);
+    const categorias = JSON.parse(document.getElementById("nf-categorias-data").textContent);
+    const unidades = JSON.parse(document.getElementById("nf-unidades-data").textContent);
+
+    const tipoNotaSelect = document.getElementById("id_tipo_nota");
+    const fornecedorSelect = document.getElementById("id_fornecedor");
+    const labelFornecedor = document.getElementById("label-fornecedor");
+    const boxAvulsa = document.getElementById("box-nota-avulsa");
+    const valorAvulsoInput = document.getElementById("id_valor_avulso");
+    const secaoItens = document.getElementById("secao-itens-estoque");
+
+    const condicaoSelect = document.getElementById("id_condicao_pagamento");
+    const boxPrazo = document.getElementById("box-pagamento-prazo");
+    const boxAvista = document.getElementById("box-pagamento-avista");
+    const parcelasInput = document.getElementById("id_quantidade_parcelas");
+    const previaParcelasEl = document.getElementById("previa-parcelas");
+    const btnLancar = document.getElementById("btn-submit-lancar");
+
+    const container = document.getElementById("itens-container");
+    const btnAdd = document.getElementById("btn-adicionar-item");
+    const totalEl = document.getElementById("nf-total");
+    const totalFinEl = document.getElementById("nf-total-financeiro");
+    let contador = 0;
+
+    function formatarMoeda(valor) {
+        return "R$ " + Number(valor || 0).toFixed(2).replace(".", ",");
+    }
+
+    function obterTotalNota() {
+        if (tipoNotaSelect.value === "AVULSA") {
+            return Math.max(0, parseFloat(valorAvulsoInput.value || "0") || 0);
+        }
+        let total = 0;
+        container.querySelectorAll(".nf-item-card").forEach((card) => {
+            const qtd = parseFloat(card.querySelector('input[name="quantidade"]').value || "0") || 0;
+            const custo = parseFloat(card.querySelector('input[name="custo_unitario"]').value || "0") || 0;
+            const sub = qtd * custo;
+            total += sub;
+            card.querySelector(".item-subtotal").textContent = formatarMoeda(sub);
+        });
+        return total;
+    }
+
+    function atualizarResumoFinanceiro() {
+        const total = obterTotalNota();
+        totalEl.textContent = formatarMoeda(total);
+        totalFinEl.textContent = formatarMoeda(total);
+
+        const avista = condicaoSelect.value === "A_VISTA";
+        const avulsa = tipoNotaSelect.value === "AVULSA";
+
+        boxPrazo.style.display = avista ? "none" : "grid";
+        boxAvista.style.display = avista ? "block" : "none";
+        previaParcelasEl.style.display = avista ? "none" : "block";
+
+        if (!avista) {
+            const qtdParcelas = Math.max(1, parseInt(parcelasInput.value || "1", 10) || 1);
+            const valorParcela = total / qtdParcelas;
+            previaParcelasEl.textContent =
+                `Previsão no Contas a Pagar: ${qtdParcelas}x de ${formatarMoeda(valorParcela)} (em aberto).`;
+        }
+
+        if (avulsa) {
+            btnLancar.textContent = avista
+                ? "Lançar nota avulsa (paga à vista no ato)"
+                : "Lançar nota avulsa no Contas a Pagar";
+        } else {
+            btnLancar.textContent = avista
+                ? "Dar entrada na NF (estoque + paga à vista no ato)"
+                : "Dar entrada na NF (estoque + contas a pagar)";
+        }
+    }
+
+    function atualizarModoNota() {
+        const avulsa = tipoNotaSelect.value === "AVULSA";
+        boxAvulsa.style.display = avulsa ? "grid" : "none";
+        secaoItens.style.display = avulsa ? "none" : "block";
+        fornecedorSelect.required = !avulsa;
+        labelFornecedor.textContent = avulsa ? "Fornecedor (opcional)" : "Fornecedor *";
+        valorAvulsoInput.required = avulsa;
+
+        secaoItens.querySelectorAll("input, select").forEach((el) => {
+            el.disabled = avulsa;
+        });
+
+        atualizarResumoFinanceiro();
+    }
+
+    function criarOpcoesProdutos() {
+        let html = '<option value="">+ Cadastrar novo produto automaticamente</option>';
+        produtos.forEach((p) => {
+            html += `<option value="${p.id}">${p.sku} - ${p.nome} (Estoque: ${parseFloat(p.estoque_atual).toFixed(3)})</option>`;
+        });
+        return html;
+    }
+
+    function criarOpcoesCategorias() {
+        let html = '<option value="">Sem categoria</option>';
+        categorias.forEach((c) => {
+            html += `<option value="${c.id}">${c.nome}</option>`;
+        });
+        return html;
+    }
+
+    function criarOpcoesUnidades() {
+        return unidades
+            .map((u) => `<option value="${u.codigo}" ${u.codigo === "UN" ? "selected" : ""}>${u.codigo} - ${u.rotulo}</option>`)
+            .join("");
+    }
+
+    function adicionarItem() {
+        contador += 1;
+        const card = document.createElement("div");
+        card.className = "nf-item-card";
+        card.innerHTML = `
+            <div class="nf-item-header">
+                <strong>Item #${contador}</strong>
+                <div class="actions-row">
+                    <span class="muted">Subtotal: <strong class="item-subtotal">R$ 0,00</strong></span>
+                    <button type="button" class="btn btn-danger btn-sm btn-remover">Remover</button>
+                </div>
+            </div>
+            <div class="grid grid-4">
+                <div style="grid-column: span 2;">
+                    <label>Produto existente ou novo cadastro</label>
+                    <select name="produto_id" class="select-produto">${criarOpcoesProdutos()}</select>
+                </div>
+                <div>
+                    <label>Quantidade *</label>
+                    <input type="number" name="quantidade" value="1" min="0.001" step="any" required>
+                </div>
+                <div>
+                    <label>Custo unitário (R$) *</label>
+                    <input type="number" name="custo_unitario" value="0.00" min="0" step="0.01" required>
+                </div>
+            </div>
+            <div class="novo-produto-box">
+                <div class="muted" style="margin-bottom: 8px; font-weight: 600;">
+                    Dados para cadastro automático do produto (preencha se for produto novo):
+                </div>
+                <div class="grid grid-3">
+                    <div>
+                        <label>SKU / Código interno *</label>
+                        <input type="text" name="sku_produto" placeholder="Ex.: PRD-001" required>
+                    </div>
+                    <div>
+                        <label>Nome do produto *</label>
+                        <input type="text" name="nome_produto" placeholder="Ex.: Café Torrado 500g" required>
+                    </div>
+                    <div>
+                        <label>Código de barras (EAN)</label>
+                        <input type="text" name="codigo_barras_produto" placeholder="Opcional">
+                    </div>
+                    <div>
+                        <label>Categoria</label>
+                        <select name="categoria_produto">${criarOpcoesCategorias()}</select>
+                    </div>
+                    <div>
+                        <label>Unidade</label>
+                        <select name="unidade_produto">${criarOpcoesUnidades()}</select>
+                    </div>
+                    <div>
+                        <label>Preço de venda (R$)</label>
+                        <input type="number" name="preco_venda_sugerido" min="0" step="0.01" placeholder="Opcional (usa o custo se vazio)">
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const selectProduto = card.querySelector(".select-produto");
+        const novoBox = card.querySelector(".novo-produto-box");
+        const skuInput = card.querySelector('input[name="sku_produto"]');
+        const nomeInput = card.querySelector('input[name="nome_produto"]');
+        const custoInput = card.querySelector('input[name="custo_unitario"]');
+        const qtdInput = card.querySelector('input[name="quantidade"]');
+
+        selectProduto.addEventListener("change", () => {
+            const prodId = selectProduto.value;
+            if (prodId) {
+                novoBox.style.display = "none";
+                skuInput.required = false;
+                nomeInput.required = false;
+                const prod = produtos.find((p) => String(p.id) === prodId);
+                if (prod) {
+                    custoInput.value = parseFloat(prod.preco_custo).toFixed(2);
+                }
+            } else {
+                novoBox.style.display = "block";
+                skuInput.required = true;
+                nomeInput.required = true;
+            }
+            atualizarResumoFinanceiro();
+        });
+
+        qtdInput.addEventListener("input", atualizarResumoFinanceiro);
+        custoInput.addEventListener("input", atualizarResumoFinanceiro);
+
+        card.querySelector(".btn-remover").addEventListener("click", () => {
+            if (container.querySelectorAll(".nf-item-card").length > 1) {
+                card.remove();
+                atualizarResumoFinanceiro();
+            }
+        });
+
+        container.appendChild(card);
+        atualizarResumoFinanceiro();
+    }
+
+    tipoNotaSelect.addEventListener("change", atualizarModoNota);
+    condicaoSelect.addEventListener("change", atualizarResumoFinanceiro);
+    parcelasInput.addEventListener("input", atualizarResumoFinanceiro);
+    valorAvulsoInput.addEventListener("input", atualizarResumoFinanceiro);
+    btnAdd.addEventListener("click", adicionarItem);
+
+    adicionarItem();
+    atualizarModoNota();
+})();
+</script>
+{% endblock %}

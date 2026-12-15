@@ -1,0 +1,92 @@
+{% extends "rh/app_ponto/base_app.html" %}
+
+{% block title %}Comprovante NSR {{ batida.nsr_formatado }} | Meu Ponto{% endblock %}
+
+{% block extra_head %}
+<style>
+    .recibo-card {
+        border: 2px dashed #94a3b8;
+        background: #ffffff;
+    }
+    .recibo-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.9rem;
+    }
+    .recibo-row:last-child { border-bottom: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="no-print" style="display: flex; justify-content: space-between; gap: 8px; margin-bottom: 12px;">
+    <a href="{% url 'rh:app_ponto_comprovantes' %}" class="btn btn-secondary btn-sm">← Voltar</a>
+    <button type="button" onclick="window.print()" class="btn btn-primary btn-sm">Imprimir / Salvar PDF</button>
+</div>
+
+<div class="app-card recibo-card">
+    <div style="text-align: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 10px;">
+        <div style="font-weight: 800; font-size: 1.05rem;">COMPROVANTE DE REGISTRO DE PONTO DO TRABALHADOR</div>
+        <div class="muted" style="font-size: 0.84rem; margin-top: 2px;">NSR {{ batida.nsr_formatado }} · Registro Eletrônico Oficial</div>
+    </div>
+
+    <div class="recibo-row">
+        <span class="muted">Funcionário</span>
+        <strong>{{ batida.funcionario.nome }}</strong>
+    </div>
+    <div class="recibo-row">
+        <span class="muted">CPF</span>
+        <strong>{{ batida.funcionario.cpf }}</strong>
+    </div>
+    <div class="recibo-row">
+        <span class="muted">Cargo / Setor</span>
+        <span>{{ batida.funcionario.cargo }} · {{ batida.funcionario.get_setor_display }}</span>
+    </div>
+    <div class="recibo-row">
+        <span class="muted">Tipo de Marcação</span>
+        <span class="badge badge-ok">{{ batida.get_tipo_display }}</span>
+    </div>
+    <div class="recibo-row">
+        <span class="muted">Data e Hora Oficial</span>
+        <strong>{{ batida.data_hora|date:"d/m/Y H:i:s" }}</strong>
+    </div>
+    <div class="recibo-row">
+        <span class="muted">Método de Validação</span>
+        <span>{{ batida.get_metodo_validacao_display }}</span>
+    </div>
+    {% if batida.local_trabalho %}
+    <div class="recibo-row">
+        <span class="muted">Local da Empresa</span>
+        <strong>{{ batida.local_trabalho.nome }}</strong>
+    </div>
+    {% endif %}
+    {% if batida.latitude is not None and batida.longitude is not None %}
+    <div class="recibo-row">
+        <span class="muted">Geolocalização (GPS)</span>
+        <span>
+            <code>{{ batida.latitude }}, {{ batida.longitude }}</code>
+            {% if batida.distancia_empresa_metros is not None %}({{ batida.distancia_empresa_metros|floatformat:0 }} m){% endif %}
+        </span>
+    </div>
+    {% endif %}
+    <div class="recibo-row">
+        <span class="muted">Código de Autenticação</span>
+        <code style="font-weight: 700; font-size: 0.95rem;">{{ batida.codigo_autenticacao }}</code>
+    </div>
+    {% if batida.observacao %}
+    <div class="recibo-row">
+        <span class="muted">Observação</span>
+        <span>{{ batida.observacao }}</span>
+    </div>
+    {% endif %}
+
+    {% if batida.foto_registro %}
+    <div style="text-align: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);">
+        <div class="muted" style="font-size: 0.78rem; margin-bottom: 6px;">Registro fotográfico da marcação</div>
+        <img src="{{ batida.foto_registro }}" alt="Foto do registro" style="width: 140px; height: 140px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border);">
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

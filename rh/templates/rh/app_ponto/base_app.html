@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Meu Ponto">
+    <link rel="manifest" href="{% url 'rh:app_ponto_manifest' %}">
+    <link rel="icon" type="image/svg+xml" href="{% url 'rh:app_ponto_icon' %}">
+    <link rel="apple-touch-icon" href="{% url 'rh:app_ponto_icon' %}">
+    <title>{% block title %}Meu Ponto{% endblock %}</title>
+    <style>
+        :root {
+            --bg: #f1f5f9;
+            --surface: #ffffff;
+            --dark: #0f172a;
+            --primary: #1d4ed8;
+            --primary-hover: #1e40af;
+            --success: #15803d;
+            --success-bg: #dcfce7;
+            --danger: #b91c1c;
+            --danger-bg: #fee2e2;
+            --warning: #b45309;
+            --warning-bg: #fef3c7;
+            --text: #0f172a;
+            --muted: #64748b;
+            --border: #e2e8f0;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            padding-bottom: {% if funcionario %}82px{% else %}24px{% endif %};
+        }
+        .app-header {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+            color: #fff;
+            padding: 14px 16px;
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
+        }
+        .app-header-inner {
+            max-width: 560px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .app-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .app-brand img {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+        }
+        .app-brand-title {
+            font-weight: 800;
+            font-size: 1.05rem;
+            line-height: 1.1;
+        }
+        .app-brand-sub {
+            font-size: 0.78rem;
+            color: #cbd5e1;
+        }
+        .app-main {
+            max-width: 560px;
+            margin: 0 auto;
+            padding: 14px;
+        }
+        .app-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 16px;
+            margin-bottom: 14px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+        }
+        .app-card h2 {
+            margin: 0 0 10px;
+            font-size: 1rem;
+        }
+        .muted { color: var(--muted); }
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+        .badge-ok { background: var(--success-bg); color: var(--success); }
+        .badge-err { background: var(--danger-bg); color: var(--danger); }
+        .badge-warn { background: var(--warning-bg); color: var(--warning); }
+        .badge-info { background: #dbeafe; color: #1e40af; }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            border: none;
+            border-radius: 10px;
+            padding: 11px 16px;
+            font-weight: 700;
+            font-size: 0.94rem;
+            cursor: pointer;
+            text-decoration: none;
+            transition: opacity 0.15s ease, transform 0.1s ease;
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-success { background: var(--success); color: #fff; }
+        .btn-secondary { background: #e2e8f0; color: var(--dark); }
+        .btn-outline-light {
+            background: rgba(255, 255, 255, 0.14);
+            color: #fff;
+            padding: 7px 11px;
+            font-size: 0.8rem;
+        }
+        .btn-sm { padding: 7px 12px; font-size: 0.82rem; border-radius: 8px; }
+        .btn-block { width: 100%; }
+        input, select {
+            width: 100%;
+            padding: 11px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            font-size: 0.96rem;
+            background: #fff;
+            color: var(--text);
+        }
+        label {
+            display: block;
+            font-size: 0.84rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: #334155;
+        }
+        .install-banner {
+            display: none;
+            background: #eff6ff;
+            border: 1px solid #93c5fd;
+            border-radius: 12px;
+            padding: 10px 12px;
+            margin-bottom: 12px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 0.85rem;
+        }
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #ffffff;
+            border-top: 1px solid var(--border);
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+            z-index: 50;
+            box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+        }
+        .bottom-nav a {
+            text-decoration: none;
+            color: var(--muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+            padding: 6px 4px;
+            border-radius: 10px;
+            font-size: 0.76rem;
+            font-weight: 700;
+        }
+        .bottom-nav a.active {
+            color: var(--primary);
+            background: #eff6ff;
+        }
+        .bottom-nav svg {
+            width: 21px;
+            height: 21px;
+        }
+        @media print {
+            .app-header, .bottom-nav, .no-print, .install-banner { display: none !important; }
+            body { background: #fff; padding-bottom: 0; }
+            .app-main { max-width: 100%; padding: 0; }
+            .app-card { box-shadow: none; border: 1px solid #94a3b8; }
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    {% if funcionario %}
+    <header class="app-header">
+        <div class="app-header-inner">
+            <div class="app-brand">
+                <img src="{% url 'rh:app_ponto_icon' %}" alt="Meu Ponto">
+                <div>
+                    <div class="app-brand-title">{{ funcionario.nome }}</div>
+                    <div class="app-brand-sub">{{ funcionario.cargo }} · {{ funcionario.get_setor_display }}</div>
+                </div>
+            </div>
+            <form method="post" action="{% url 'rh:app_ponto_logout' %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-light">Sair</button>
+            </form>
+        </div>
+    </header>
+    {% endif %}
+
+    <main class="app-main">
+        <div id="install-banner" class="install-banner no-print">
+            <div>
+                <strong>Instalar Meu Ponto no celular</strong>
+                <div class="muted" style="font-size: 0.78rem;">Abre em tela cheia como aplicativo.</div>
+            </div>
+            <button type="button" id="btn-instalar-pwa" class="btn btn-primary btn-sm">Instalar</button>
+        </div>
+
+        {% block content %}{% endblock %}
+    </main>
+
+    {% if funcionario %}
+    <nav class="bottom-nav no-print" aria-label="Navegação do aplicativo">
+        <a href="{% url 'rh:app_ponto_home' %}" class="{% if aba_ativa == 'ponto' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>
+            </svg>
+            <span>Bater Ponto</span>
+        </a>
+        <a href="{% url 'rh:app_ponto_comprovantes' %}" class="{% if aba_ativa == 'comprovantes' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+            <span>Comprovantes</span>
+        </a>
+        <a href="{% url 'rh:app_ponto_folha' %}" class="{% if aba_ativa == 'folha' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            <span>Folha de Ponto</span>
+        </a>
+    </nav>
+    {% endif %}
+
+    <script>
+    (function () {
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("{% url 'rh:app_ponto_sw' %}", {
+                scope: "{% url 'rh:app_ponto_home' %}"
+            }).catch(function () {});
+        }
+
+        let deferredPrompt = null;
+        const banner = document.getElementById("install-banner");
+        const btnInstalar = document.getElementById("btn-instalar-pwa");
+        window.addEventListener("beforeinstallprompt", function (e) {
+            e.preventDefault();
+            deferredPrompt = e;
+            if (banner) banner.style.display = "flex";
+        });
+        if (btnInstalar) {
+            btnInstalar.addEventListener("click", async function () {
+                if (!deferredPrompt) return;
+                deferredPrompt.prompt();
+                await deferredPrompt.userChoice;
+                deferredPrompt = null;
+                if (banner) banner.style.display = "none";
+            });
+        }
+    })();
+    </script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

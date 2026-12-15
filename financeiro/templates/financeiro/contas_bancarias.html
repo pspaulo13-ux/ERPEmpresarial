@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+
+{% block title %}Contas Bancárias | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Contas Bancárias &amp; Caixa</h1>
+        <p class="page-subtitle">Cadastre suas contas no banco e contas digitais para controlar saldos e realizar a conciliação bancária.</p>
+    </div>
+    <a href="{% url 'financeiro:conciliacao' %}" class="btn btn-primary">Ir para Conciliação Bancária</a>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Contas ativas</div>
+        <div class="kpi-value">{{ contas|length }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Saldo consolidado em bancos / caixa</div>
+        <div class="kpi-value" style="color: {% if saldo_total >= 0 %}var(--success){% else %}var(--danger){% endif %};">
+            R$ {{ saldo_total|floatformat:2 }}
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Cadastrar Nova Conta Bancária</h2>
+    <form method="post">
+        {% csrf_token %}
+        <div class="grid grid-3" style="margin-bottom: 14px;">
+            <div>
+                <label for="id_nome">Nome da conta *</label>
+                <input type="text" name="nome" id="id_nome" placeholder="Ex.: Conta Corrente Itaú" required>
+            </div>
+            <div>
+                <label for="id_banco">Banco / Instituição</label>
+                <input type="text" name="banco" id="id_banco" placeholder="Ex.: Itaú, Bradesco, Nubank, Caixa">
+            </div>
+            <div>
+                <label for="id_tipo">Tipo</label>
+                <select name="tipo" id="id_tipo">
+                    {% for codigo, rotulo in tipo_choices %}
+                    <option value="{{ codigo }}">{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="id_agencia">Agência</label>
+                <input type="text" name="agencia" id="id_agencia" placeholder="Ex.: 0001">
+            </div>
+            <div>
+                <label for="id_numero">Número da conta</label>
+                <input type="text" name="numero_conta" id="id_numero" placeholder="Ex.: 12345-6">
+            </div>
+            <div>
+                <label for="id_saldo">Saldo inicial (R$)</label>
+                <input type="number" name="saldo_inicial" id="id_saldo" value="0.00" step="0.01">
+            </div>
+        </div>
+        <div class="actions-row" style="justify-content: space-between;">
+            <label style="display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer;">
+                <input type="checkbox" name="padrao"> Definir como conta bancária padrão
+            </label>
+            <button type="submit" class="btn btn-success">+ Cadastrar conta</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Contas Cadastradas</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Conta / Banco</th>
+                    <th>Tipo</th>
+                    <th>Agência / Número</th>
+                    <th class="text-right">Saldo Inicial</th>
+                    <th class="text-right">Saldo Atual</th>
+                    <th>Pendências</th>
+                    <th class="text-right">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for conta in contas %}
+                <tr>
+                    <td>
+                        <strong>{{ conta.nome }}</strong>
+                        {% if conta.padrao %}<span class="badge badge-info">Padrão</span>{% endif %}
+                        {% if conta.banco %}<div class="muted">{{ conta.banco }}</div>{% endif %}
+                    </td>
+                    <td>{{ conta.get_tipo_display }}</td>
+                    <td>
+                        {% if conta.agencia or conta.numero_conta %}
+                            Ag. {{ conta.agencia|default:"-" }} · Cc. {{ conta.numero_conta|default:"-" }}
+                        {% else %}
+                            <span class="muted">-</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right">R$ {{ conta.saldo_inicial|floatformat:2 }}</td>
+                    <td class="text-right" style="font-weight: 700; color: {% if conta.saldo_atual >= 0 %}var(--success){% else %}var(--danger){% endif %};">
+                        R$ {{ conta.saldo_atual|floatformat:2 }}
+                    </td>
+                    <td>
+                        {% if conta.qtd_pendentes %}
+                        <span class="badge badge-warning">{{ conta.qtd_pendentes }} pendente(s)</span>
+                        {% else %}
+                        <span class="badge badge-success">Em dia</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right">
+                        <a href="{% url 'financeiro:conciliacao' %}?conta={{ conta.pk }}" class="btn btn-primary btn-sm">Conciliar extrato</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhuma conta bancária cadastrada ainda. Use o formulário acima para cadastrar sua primeira conta.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

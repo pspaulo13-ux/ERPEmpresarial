@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block title %}Contas a Receber | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Contas a Receber</h1>
+        <p class="page-subtitle">Recebimentos gerados automaticamente pelas Vendas do PDV e integrados ao Contábil / DRE.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'vendas:nova' %}" class="btn btn-primary">+ Nova Venda (PDV)</a>
+        <a href="{% url 'financeiro:relatorio_diario' %}" class="btn btn-success">Relatório / Caixa Diário</a>
+        <a href="{% url 'contabil:dre' %}" class="btn btn-secondary">Ver DRE</a>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">A receber (em aberto)</div>
+        <div class="kpi-value" style="color: var(--warning);">R$ {{ total_aberto|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Recebido à vista (no ato)</div>
+        <div class="kpi-value" style="color: var(--primary);">R$ {{ total_a_vista|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Total recebido</div>
+        <div class="kpi-value" style="color: var(--success);">R$ {{ total_recebido|floatformat:2 }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="actions-row" style="margin-bottom: 14px;">
+        <a href="{% url 'financeiro:contas_receber' %}" class="btn btn-sm {% if not filtro %}btn-primary{% else %}btn-secondary{% endif %}">Todas</a>
+        <a href="?filtro=abertas" class="btn btn-sm {% if filtro == 'abertas' %}btn-primary{% else %}btn-secondary{% endif %}">Em aberto</a>
+        <a href="?filtro=a_vista" class="btn btn-sm {% if filtro == 'a_vista' %}btn-primary{% else %}btn-secondary{% endif %}">Recebidas à vista</a>
+        <a href="?filtro=recebidas" class="btn btn-sm {% if filtro == 'recebidas' %}btn-primary{% else %}btn-secondary{% endif %}">Todas recebidas</a>
+        <a href="?filtro=canceladas" class="btn btn-sm {% if filtro == 'canceladas' %}btn-primary{% else %}btn-secondary{% endif %}">Canceladas</a>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Descrição / Origem</th>
+                    <th>Cliente</th>
+                    <th>Vencimento</th>
+                    <th>Pagamento</th>
+                    <th>Status</th>
+                    <th class="text-right">Valor</th>
+                    <th class="text-right">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for conta in contas %}
+                <tr>
+                    <td>
+                        <strong>{{ conta.descricao }}</strong>
+                        {% if conta.venda %}
+                        <div style="margin-top: 2px;">
+                            <a href="{% url 'vendas:detalhe' conta.venda.pk %}" class="badge badge-info" style="text-decoration: none;">
+                                Venda #{{ conta.venda.pk }}
+                            </a>
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td>{{ conta.cliente.nome|default:"Consumidor final" }}</td>
+                    <td>
+                        {{ conta.data_vencimento|date:"d/m/Y" }}
+                        {% if conta.esta_vencida %}
+                        <div class="badge badge-danger" style="margin-top: 2px;">Vencida</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ conta.get_forma_pagamento_display }}
+                        {% if conta.data_recebimento %}
+                        <div class="muted">Recebido em {{ conta.data_recebimento|date:"d/m/Y" }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if conta.status == "RECEBIDA" %}
+                            {% if conta.recebido_a_vista %}
+                            <span class="badge badge-success">Recebido à vista (no ato)</span>
+                            {% else %}
+                            <span class="badge badge-success">Recebida</span>
+                            {% endif %}
+                        {% elif conta.status == "CANCELADA" %}
+                        <span class="badge badge-danger">Cancelada</span>
+                        {% else %}
+                        <span class="badge badge-warning">Em aberto</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right"><strong>R$ {{ conta.valor|floatformat:2 }}</strong></td>
+                    <td class="text-right">
+                        {% if conta.status == "ABERTA" %}
+                        <form method="post" action="{% url 'financeiro:baixar_conta_receber' conta.pk %}" style="margin: 0;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-success btn-sm">Receber</button>
+                        </form>
+                        {% else %}
+                        <span class="muted">-</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhuma conta a receber registrada ainda.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ERP Empresarial{% endblock %}</title>
+    <style>
+        :root {
+            --bg: #f3f5f9;
+            --surface: #ffffff;
+            --surface-alt: #f8fafc;
+            --border: #dde3ec;
+            --text: #18212f;
+            --muted: #5f6c80;
+            --primary: #1d4ed8;
+            --primary-hover: #1e40af;
+            --success: #15803d;
+            --success-bg: #dcfce7;
+            --danger: #b91c1c;
+            --danger-bg: #fee2e2;
+            --warning: #b45309;
+            --warning-bg: #fef3c7;
+            --nav: #0f172a;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.45;
+        }
+        .navbar {
+            background: var(--nav);
+            color: #fff;
+            padding: 0 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            min-height: 58px;
+            flex-wrap: wrap;
+        }
+        .navbar-brand {
+            font-weight: 700;
+            font-size: 1.05rem;
+            color: #fff;
+            text-decoration: none;
+            letter-spacing: 0.2px;
+        }
+        .navbar-links {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .navbar-links a {
+            color: #cbd5e1;
+            text-decoration: none;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 0.92rem;
+            font-weight: 500;
+        }
+        .navbar-links a:hover, .navbar-links a.active {
+            background: rgba(255, 255, 255, 0.12);
+            color: #fff;
+        }
+        .navbar-user {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.88rem;
+            color: #cbd5e1;
+        }
+        .navbar-user form { margin: 0; }
+        .btn-logout {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            color: #fff;
+            padding: 5px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+        .btn-logout:hover { background: rgba(255, 255, 255, 0.12); }
+        .container {
+            max-width: 1240px;
+            margin: 24px auto;
+            padding: 0 20px 40px;
+        }
+        .page-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .page-header h1 {
+            margin: 0;
+            font-size: 1.5rem;
+        }
+        .page-subtitle {
+            margin: 4px 0 0;
+            color: var(--muted);
+            font-size: 0.92rem;
+        }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+        .card h2 {
+            margin: 0 0 14px;
+            font-size: 1.08rem;
+        }
+        .messages { list-style: none; padding: 0; margin: 0 0 18px; }
+        .messages li {
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            font-size: 0.94rem;
+            border: 1px solid transparent;
+        }
+        .messages .success { background: var(--success-bg); color: var(--success); border-color: #bbf7d0; }
+        .messages .error { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
+        .messages .warning { background: var(--warning-bg); color: var(--warning); border-color: #fde68a; }
+        .messages .info { background: #dbeafe; color: #1e40af; border-color: #bfdbfe; }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 9px 15px;
+            border-radius: 7px;
+            border: 1px solid transparent;
+            font-size: 0.92rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background 0.15s ease;
+        }
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-success { background: var(--success); color: #fff; }
+        .btn-success:hover { background: #166534; }
+        .btn-danger { background: var(--danger); color: #fff; }
+        .btn-danger:hover { background: #991b1b; }
+        .btn-secondary {
+            background: var(--surface);
+            color: var(--text);
+            border-color: var(--border);
+        }
+        .btn-secondary:hover { background: var(--surface-alt); }
+        .btn-sm { padding: 5px 10px; font-size: 0.84rem; }
+        .grid { display: grid; gap: 14px; }
+        .grid-2 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+        .grid-3 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+        .grid-4 { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+        label {
+            display: block;
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: var(--muted);
+            margin-bottom: 5px;
+        }
+        input[type="text"],
+        input[type="number"],
+        input[type="date"],
+        input[type="password"],
+        select,
+        textarea {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.93rem;
+            font-family: inherit;
+            background: #fff;
+            color: var(--text);
+        }
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.92rem;
+        }
+        th, td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+            vertical-align: middle;
+        }
+        th {
+            background: var(--surface-alt);
+            color: var(--muted);
+            font-weight: 600;
+            font-size: 0.82rem;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .text-right { text-align: right; }
+        .badge {
+            display: inline-block;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+        .badge-success { background: var(--success-bg); color: var(--success); }
+        .badge-danger { background: var(--danger-bg); color: var(--danger); }
+        .badge-warning { background: var(--warning-bg); color: var(--warning); }
+        .badge-info { background: #dbeafe; color: #1e40af; }
+        .muted { color: var(--muted); font-size: 0.88rem; }
+        .actions-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+        .kpi-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px;
+        }
+        .kpi-label { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+        .kpi-value { font-size: 1.45rem; font-weight: 700; margin-top: 4px; }
+        .table-wrap { overflow-x: auto; }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    {% if user.is_authenticated %}
+    <header class="navbar">
+        <a href="{% url 'vendas:nova' %}" class="navbar-brand">ERP Empresarial</a>
+        <nav class="navbar-links">
+            <a href="{% url 'vendas:nova' %}" class="{% if request.resolver_match.url_name == 'nova' and request.resolver_match.app_name == 'vendas' %}active{% endif %}">Nova Venda (PDV)</a>
+            <a href="{% url 'vendas:caixa' %}" class="{% if request.resolver_match.app_name == 'vendas' and 'caixa' in request.resolver_match.url_name %}active{% endif %}">Fechar Caixa PDV</a>
+            <a href="{% url 'vendas:lista' %}" class="{% if request.resolver_match.app_name == 'vendas' and request.resolver_match.url_name not in 'nova,caixa,detalhe_caixa' %}active{% endif %}">Vendas</a>
+            <a href="{% url 'compras:nova' %}" class="{% if request.resolver_match.url_name == 'nova' and request.resolver_match.app_name == 'compras' %}active{% endif %}">Entrada de NF</a>
+            <a href="{% url 'compras:lista' %}" class="{% if request.resolver_match.app_name == 'compras' and request.resolver_match.url_name != 'nova' %}active{% endif %}">Notas Fiscais</a>
+            <a href="{% url 'financeiro:contas_pagar' %}" class="{% if request.resolver_match.app_name == 'financeiro' and 'pagar' in request.resolver_match.url_name or request.resolver_match.app_name == 'financeiro' and request.resolver_match.url_name == 'index' %}active{% endif %}">Contas a Pagar</a>
+            <a href="{% url 'financeiro:contas_receber' %}" class="{% if request.resolver_match.app_name == 'financeiro' and 'receber' in request.resolver_match.url_name %}active{% endif %}">Contas a Receber</a>
+            <a href="{% url 'financeiro:relatorio_diario' %}" class="{% if request.resolver_match.app_name == 'financeiro' and request.resolver_match.url_name == 'relatorio_diario' %}active{% endif %}">Caixa Diário</a>
+            <a href="{% url 'financeiro:conciliacao' %}" class="{% if request.resolver_match.app_name == 'financeiro' and request.resolver_match.url_name in 'conciliacao,bancos' %}active{% endif %}">Conciliação</a>
+            <a href="{% url 'rh:funcionarios' %}" class="{% if request.resolver_match.app_name == 'rh' %}active{% endif %}">RH</a>
+            <a href="{% url 'contabil:dre' %}" class="{% if request.resolver_match.app_name == 'contabil' and request.resolver_match.url_name in 'dre,index' %}active{% endif %}">DRE</a>
+            <a href="{% url 'contabil:lancamentos' %}" class="{% if request.resolver_match.app_name == 'contabil' and request.resolver_match.url_name not in 'dre,index' %}active{% endif %}">Contábil</a>
+            <a href="{% url 'admin:index' %}">Admin</a>
+        </nav>
+        <div class="navbar-user">
+            <span>{{ user.get_username }}</span>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn-logout">Sair</button>
+            </form>
+        </div>
+    </header>
+    {% endif %}
+
+    <main class="container">
+        {% if messages %}
+        <ul class="messages">
+            {% for message in messages %}
+            <li class="{{ message.tags }}">{{ message }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

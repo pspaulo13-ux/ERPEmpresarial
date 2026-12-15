@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+
+{% block title %}Conciliação Bancária | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Conciliação Bancária</h1>
+        <p class="page-subtitle">
+            Concilie entradas e saídas do extrato bancário com Contas a Receber, Contas a Pagar ou diretamente na DRE.
+        </p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'financeiro:bancos' %}" class="btn btn-secondary">Gerenciar Contas Bancárias</a>
+        <a href="{% url 'contabil:dre' %}" class="btn btn-secondary">Ver DRE</a>
+    </div>
+</div>
+
+{% if not conta_selecionada %}
+<div class="card" style="text-align: center; padding: 32px;">
+    <h2>Nenhuma conta bancária cadastrada</h2>
+    <p class="muted">Cadastre primeiro sua conta corrente, conta digital ou caixa para iniciar a conciliação bancária.</p>
+    <a href="{% url 'financeiro:bancos' %}" class="btn btn-primary">+ Cadastrar primeira conta bancária</a>
+</div>
+{% else %}
+
+<div class="card">
+    <form method="get" class="actions-row" style="justify-content: space-between;">
+        <div class="actions-row">
+            <label for="id_conta_sel" style="margin: 0;">Conta bancária:</label>
+            <select name="conta" id="id_conta_sel" style="width: auto; min-width: 260px;" onchange="this.form.submit()">
+                {% for c in contas_bancarias %}
+                <option value="{{ c.pk }}" {% if c.pk == conta_selecionada.pk %}selected{% endif %}>
+                    {{ c.nome }}{% if c.banco %} ({{ c.banco }}){% endif %} — Saldo: R$ {{ c.saldo_atual|floatformat:2 }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="actions-row">
+            <a href="?conta={{ conta_selecionada.pk }}" class="btn btn-sm {% if not filtro %}btn-primary{% else %}btn-secondary{% endif %}">Todos</a>
+            <a href="?conta={{ conta_selecionada.pk }}&filtro=pendentes" class="btn btn-sm {% if filtro == 'pendentes' %}btn-primary{% else %}btn-secondary{% endif %}">Pendentes ({{ qtd_pendentes }})</a>
+            <a href="?conta={{ conta_selecionada.pk }}&filtro=conciliados" class="btn btn-sm {% if filtro == 'conciliados' %}btn-primary{% else %}btn-secondary{% endif %}">Conciliados ({{ qtd_conciliados }})</a>
+            <a href="?conta={{ conta_selecionada.pk }}&filtro=entradas" class="btn btn-sm {% if filtro == 'entradas' %}btn-primary{% else %}btn-secondary{% endif %}">Entradas</a>
+            <a href="?conta={{ conta_selecionada.pk }}&filtro=saidas" class="btn btn-sm {% if filtro == 'saidas' %}btn-primary{% else %}btn-secondary{% endif %}">Saídas</a>
+        </div>
+    </form>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Saldo atual ({{ conta_selecionada.nome }})</div>
+        <div class="kpi-value" style="color: {% if conta_selecionada.saldo_atual >= 0 %}var(--primary){% else %}var(--danger){% endif %};">
+            R$ {{ conta_selecionada.saldo_atual|floatformat:2 }}
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Total de Entradas (Extrato)</div>
+        <div class="kpi-value" style="color: var(--success);">+ R$ {{ total_entradas|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Total de Saídas (Extrato)</div>
+        <div class="kpi-value" style="color: var(--danger);">- R$ {{ total_saidas|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Situação da Conciliação</div>
+        <div class="kpi-value" style="font-size: 1.15rem; margin-top: 6px;">
+            <span class="badge badge-warning">{{ qtd_pendentes }} pendente(s)</span>
+            <span class="badge badge-success">{{ qtd_conciliados }} conciliado(s)</span>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <h2>Lançar Movimento no Extrato</h2>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="conta_bancaria" value="{{ conta_selecionada.pk }}">
+            <input type="hidden" name="acao" value="novo_movimento">
+            <div class="grid grid-2" style="margin-bottom: 12px;">
+                <div>
+                    <label for="id_tipo_mov">Tipo *</label>
+                    <select name="tipo" id="id_tipo_mov">
+                        <option value="E">Entrada (Crédito em conta)</option>
+                        <option value="S">Saída (Débito em conta)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="id_data_mov">Data *</label>
+                    <input type="date" name="data_movimento" id="id_data_mov" value="{{ hoje_iso }}" required>
+                </div>
+                <div>
+                    <label for="id_valor_mov">Valor (R$) *</label>
+                    <input type="number" name="valor" id="id_valor_mov" min="0.01" step="0.01" required>
+                </div>
+                <div>
+                    <label for="id_doc_mov">Documento / NSU / PIX</label>
+                    <input type="text" name="documento" id="id_doc_mov" placeholder="Opcional">
+                </div>
+                <div style="grid-column: span 2;">
+                    <label for="id_desc_mov">Descrição do extrato *</label>
+                    <input type="text" name="descricao" id="id_desc_mov" placeholder="Ex.: PIX recebido cliente, Pagamento boleto luz, Tarifa bancária..." required>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary">+ Adicionar ao extrato</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Importar Extrato CSV</h2>
+        <p class="muted" style="margin-top: 0;">
+            Formato: <code>data;descricao;valor;documento</code> (positivo = entrada, negativo = saída).
+            Ex.: <code>14/12/2026;PIX Venda #10;150,00;PIX01</code>
+        </p>
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input type="hidden" name="conta_bancaria" value="{{ conta_selecionada.pk }}">
+            <input type="hidden" name="acao" value="importar_csv">
+            <div style="margin-bottom: 10px;">
+                <label for="id_arq_csv">Arquivo CSV (opcional)</label>
+                <input type="file" name="arquivo_csv" id="id_arq_csv" accept=".csv,.txt">
+            </div>
+            <div style="margin-bottom: 12px;">
+                <label for="id_txt_csv">Ou cole as linhas do extrato abaixo</label>
+                <textarea name="conteudo_csv" id="id_txt_csv" rows="3" placeholder="14/12/2026;PIX Cliente Maria;250,00;PIX123&#10;14/12/2026;Pgto Energia;-450,00;BOL456"></textarea>
+            </div>
+            <button type="submit" class="btn btn-secondary">Importar extrato para conciliar</button>
+        </form>
+    </section>
+</div>
+
+<div class="card">
+    <h2>Extrato Bancário &amp; Conciliação — {{ conta_selecionada.nome }}</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Data</th>
+                    <th>Tipo</th>
+                    <th>Histórico / Documento</th>
+                    <th class="text-right">Valor</th>
+                    <th>Conciliação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mov in movimentos %}
+                <tr>
+                    <td>{{ mov.data_movimento|date:"d/m/Y" }}</td>
+                    <td>
+                        {% if mov.tipo == "E" %}
+                        <span class="badge badge-success">Entrada</span>
+                        {% else %}
+                        <span class="badge badge-danger">Saída</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <strong>{{ mov.descricao }}</strong>
+                        {% if mov.documento %}<div class="muted">Doc: {{ mov.documento }}</div>{% endif %}
+                        {% if mov.observacao %}<div class="muted">{{ mov.observacao }}</div>{% endif %}
+                    </td>
+                    <td class="text-right" style="font-weight: 700; color: {% if mov.tipo == 'E' %}var(--success){% else %}var(--danger){% endif %};">
+                        {% if mov.tipo == "E" %}+{% else %}-{% endif %} R$ {{ mov.valor|floatformat:2 }}
+                    </td>
+                    <td style="min-width: 360px;">
+                        {% if mov.conciliado %}
+                        <div class="actions-row" style="justify-content: space-between;">
+                            <div>
+                                <span class="badge badge-success">Conciliado</span>
+                                {% if mov.conta_pagar %}
+                                <span class="muted">Conta a Pagar: <strong>{{ mov.conta_pagar.descricao }}</strong></span>
+                                {% elif mov.conta_receber %}
+                                <span class="muted">Conta a Receber: <strong>{{ mov.conta_receber.descricao }}</strong></span>
+                                {% else %}
+                                <span class="muted">Lançado direto na DRE</span>
+                                {% endif %}
+                            </div>
+                            <form method="post" action="{% url 'financeiro:desconciliar_movimento' mov.pk %}" style="margin: 0;">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-secondary btn-sm">Desconciliar</button>
+                            </form>
+                        </div>
+                        {% else %}
+                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                            <form method="post" action="{% url 'financeiro:conciliar_movimento' mov.pk %}" class="actions-row" style="margin: 0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="modo" value="titulo">
+                                <select name="titulo_id" style="flex: 1; min-width: 190px;" required>
+                                    <option value="">
+                                        {% if mov.tipo == "S" %}Conciliar com Conta a Pagar...{% else %}Conciliar com Conta a Receber...{% endif %}
+                                    </option>
+                                    {% for t in mov.opcoes_titulos %}
+                                    <option value="{{ t.pk }}" {% if t.valor == mov.valor %}selected{% endif %}>
+                                        {% if t.valor == mov.valor %}★ {% endif %}{{ t.descricao }} (R$ {{ t.valor|floatformat:2 }} · {{ t.get_status_display }})
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-success btn-sm">Conciliar</button>
+                            </form>
+
+                            <div class="actions-row">
+                                <form method="post" action="{% url 'financeiro:conciliar_movimento' mov.pk %}" class="actions-row" style="margin: 0; flex: 1;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="modo" value="dre">
+                                    <select name="conta_contabil_id" style="flex: 1; min-width: 170px;" required>
+                                        <option value="">Ou lançar direto na DRE...</option>
+                                        {% if mov.tipo == "S" %}
+                                            {% for cc in contas_dre_despesa %}
+                                            <option value="{{ cc.pk }}">{{ cc.codigo }} — {{ cc.nome }}</option>
+                                            {% endfor %}
+                                        {% else %}
+                                            {% for cc in contas_dre_receita %}
+                                            <option value="{{ cc.pk }}">{{ cc.codigo }} — {{ cc.nome }}</option>
+                                            {% endfor %}
+                                        {% endif %}
+                                    </select>
+                                    <button type="submit" class="btn btn-secondary btn-sm">Lançar DRE</button>
+                                </form>
+
+                                <form method="post" action="{% url 'financeiro:excluir_movimento' mov.pk %}" style="margin: 0;" onsubmit="return confirm('Remover este movimento não conciliado do extrato?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-danger btn-sm">&times;</button>
+                                </form>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhum movimento no extrato desta conta. Lance manualmente ou importe um arquivo CSV acima.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

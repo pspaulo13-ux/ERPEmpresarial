@@ -1,0 +1,362 @@
+{% extends "rh/app_ponto/base_app.html" %}
+
+{% block title %}Bater Ponto | Meu Ponto{% endblock %}
+
+{% block extra_head %}
+<style>
+    .clock-card {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        color: #fff;
+        text-align: center;
+        border: none;
+        padding: 22px 16px;
+    }
+    .clock-time {
+        font-size: 2.9rem;
+        font-weight: 800;
+        letter-spacing: 2px;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.05;
+    }
+    .clock-date {
+        margin-top: 6px;
+        color: #cbd5e1;
+        font-size: 0.9rem;
+        text-transform: capitalize;
+    }
+    .gps-box {
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin-bottom: 14px;
+        font-size: 0.88rem;
+        border: 1px solid var(--border);
+        background: #f8fafc;
+    }
+    .gps-ok {
+        background: #f0fdf4;
+        border-color: #86efac;
+        color: #166534;
+    }
+    .gps-err {
+        background: #fef2f2;
+        border-color: #fca5a5;
+        color: #991b1b;
+    }
+    .gps-warn {
+        background: #fffbeb;
+        border-color: #fcd34d;
+        color: #92400e;
+    }
+    .punch-btn {
+        width: 100%;
+        padding: 16px;
+        font-size: 1.08rem;
+        border-radius: 12px;
+    }
+    .selfie-preview {
+        width: 100%;
+        max-width: 240px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        display: none;
+        margin: 8px auto 0;
+    }
+    .batida-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--border);
+        gap: 8px;
+    }
+    .batida-row:last-child { border-bottom: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="app-card clock-card">
+    <div id="app-relogio" class="clock-time">{{ agora_servidor|date:"H:i:s" }}</div>
+    <div id="app-data" class="clock-date">{{ agora_servidor|date:"l, d/m/Y" }}</div>
+</div>
+
+<div id="comprovante-imediato" class="app-card" style="display: none; border: 2px solid #86efac; background: #f0fdf4;"></div>
+
+<div class="app-card">
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+        <h2 style="margin: 0;">Localização na Empresa</h2>
+        <button type="button" id="btn-atualizar-gps" class="btn btn-secondary btn-sm">Atualizar GPS</button>
+    </div>
+
+    {% if not locais %}
+    <div class="gps-box gps-warn">
+        <strong>Localização da empresa ainda não configurada.</strong><br>
+        Peça ao RH para cadastrar o endereço/coordenadas da empresa no ERP.
+    </div>
+    {% else %}
+    <div id="gps-status-box" class="gps-box gps-warn">
+        <strong>Verificando sua localização GPS...</strong>
+        <div style="margin-top: 4px; font-size: 0.82rem;">Autorize o acesso à localização no navegador para liberar o registro de ponto.</div>
+    </div>
+    {% endif %}
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+        <div>
+            <label for="app-tipo">Marcação</label>
+            <select id="app-tipo">
+                <option value="">Automático ({{ proxima_label }})</option>
+                {% for codigo, rotulo in tipo_choices %}
+                <option value="{{ codigo }}">{{ rotulo }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="app-obs">Observação</label>
+            <input type="text" id="app-obs" placeholder="Opcional">
+        </div>
+    </div>
+
+    <div style="margin-bottom: 14px; padding: 10px 12px; background: #f8fafc; border-radius: 10px; border: 1px solid var(--border);">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span style="font-size: 0.86rem; font-weight: 600;">
+                Selfie de confirmação {% if exigir_selfie_algum %}<span class="badge badge-warn">Obrigatória</span>{% else %}<span class="muted">(opcional)</span>{% endif %}
+            </span>
+            <label for="input-selfie" class="btn btn-secondary btn-sm" style="margin: 0; cursor: pointer;">
+                Tirar Selfie
+            </label>
+            <input type="file" id="input-selfie" accept="image/*" capture="user" style="display: none;">
+        </div>
+        <img id="selfie-preview" class="selfie-preview" alt="Prévia da selfie">
+        <canvas id="canvas-selfie" width="240" height="240" style="display: none;"></canvas>
+    </div>
+
+    <button type="button" id="btn-bater-ponto" class="btn btn-success punch-btn" {% if not locais %}disabled{% endif %}>
+        Bater Ponto — <span id="label-proxima">{{ proxima_label }}</span>
+    </button>
+
+    <div id="app-feedback" style="display: none; margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-weight: 600; font-size: 0.88rem;"></div>
+</div>
+
+<div class="app-card">
+    <h2>Suas Marcações de Hoje (<span id="qtd-hoje">{{ batidas_hoje|length }}</span>)</h2>
+    <div id="lista-hoje">
+        {% for b in batidas_hoje %}
+        <div class="batida-row">
+            <div>
+                <div><strong>{{ b.data_hora|date:"H:i:s" }}</strong> · <span class="badge badge-ok">{{ b.get_tipo_display }}</span></div>
+                <div class="muted" style="font-size: 0.78rem; margin-top: 3px;">
+                    NSR {{ b.nsr_formatado }}{% if b.local_trabalho %} · {{ b.local_trabalho.nome }}{% endif %}{% if b.distancia_empresa_metros is not None %} ({{ b.distancia_empresa_metros|floatformat:0 }}m){% endif %}
+                </div>
+            </div>
+            <a href="{% url 'rh:app_ponto_comprovante_detalhe' b.pk %}" class="btn btn-secondary btn-sm">Comprovante</a>
+        </div>
+        {% empty %}
+        <p id="vazio-hoje" class="muted" style="margin: 6px 0 0; text-align: center; font-size: 0.9rem;">
+            Nenhuma batida registrada hoje ainda.
+        </p>
+        {% endfor %}
+    </div>
+</div>
+
+{{ locais_json|json_script:"locais-data" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const URL_BATER = "{% url 'rh:app_ponto_bater' %}";
+    const LOCAIS = JSON.parse(document.getElementById("locais-data").textContent || "[]");
+
+    let coordsAtuais = null;
+    let fotoSelfieBase64 = "";
+
+    // Relógio ao vivo
+    const relEl = document.getElementById("app-relogio");
+    const dataEl = document.getElementById("app-data");
+    function tick() {
+        const now = new Date();
+        relEl.textContent = now.toLocaleTimeString("pt-BR", { hour12: false });
+        dataEl.textContent = now.toLocaleDateString("pt-BR", {
+            weekday: "long", day: "2-digit", month: "2-digit", year: "numeric"
+        });
+    }
+    tick();
+    setInterval(tick, 1000);
+
+    function getCookie(name) {
+        const m = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+        return m ? decodeURIComponent(m[2]) : "";
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const rad = x => (x * Math.PI) / 180;
+        const dLat = rad(lat2 - lat1);
+        const dLon = rad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+    }
+
+    function setGpsBox(cls, html) {
+        const box = document.getElementById("gps-status-box");
+        if (!box) return;
+        box.className = "gps-box " + cls;
+        box.innerHTML = html;
+    }
+
+    function setFeedback(ok, msg) {
+        const el = document.getElementById("app-feedback");
+        el.style.display = "block";
+        el.style.background = ok ? "var(--success-bg)" : "var(--danger-bg)";
+        el.style.color = ok ? "var(--success)" : "var(--danger)";
+        el.textContent = msg;
+    }
+
+    function atualizarLocalizacao() {
+        if (!LOCAIS.length) return;
+        if (!navigator.geolocation) {
+            setGpsBox("gps-err", "<strong>GPS indisponível neste navegador.</strong>");
+            return;
+        }
+        setGpsBox("gps-warn", "<strong>Buscando sinal GPS...</strong>");
+        navigator.geolocation.getCurrentPosition(
+            function (pos) {
+                coordsAtuais = {
+                    latitude: pos.coords.latitude,
+                    longitude: pos.coords.longitude,
+                    precisao: pos.coords.accuracy || 0,
+                };
+                let melhor = null;
+                let menorDist = Infinity;
+                LOCAIS.forEach(l => {
+                    const d = haversineMeters(coordsAtuais.latitude, coordsAtuais.longitude, l.latitude, l.longitude);
+                    if (d < menorDist) {
+                        menorDist = d;
+                        melhor = l;
+                    }
+                });
+                const distInt = Math.round(menorDist);
+                const precInt = Math.round(coordsAtuais.precisao);
+                if (melhor && menorDist <= melhor.raio_metros) {
+                    setGpsBox(
+                        "gps-ok",
+                        "<strong>Localização confirmada: " + melhor.nome + "</strong>" +
+                        "<div style='margin-top:3px;font-size:0.82rem;'>Você está a <strong>" + distInt + " m</strong> (permitido até " + melhor.raio_metros + " m · precisão ~" + precInt + " m).</div>"
+                    );
+                } else if (melhor) {
+                    setGpsBox(
+                        "gps-err",
+                        "<strong>Fora da área da empresa</strong>" +
+                        "<div style='margin-top:3px;font-size:0.82rem;'>Você está a <strong>" + distInt + " m</strong> de " + melhor.nome + " (máximo permitido: " + melhor.raio_metros + " m). Aproxime-se da empresa para bater o ponto.</div>"
+                    );
+                }
+            },
+            function (err) {
+                coordsAtuais = null;
+                setGpsBox(
+                    "gps-err",
+                    "<strong>Não foi possível obter sua localização GPS.</strong>" +
+                    "<div style='margin-top:3px;font-size:0.82rem;'>Ative o GPS do celular e permita o acesso à localização no navegador (" + err.message + ").</div>"
+                );
+            },
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+        );
+    }
+
+    atualizarLocalizacao();
+    document.getElementById("btn-atualizar-gps").addEventListener("click", atualizarLocalizacao);
+
+    // Captura e compactação da selfie
+    document.getElementById("input-selfie").addEventListener("change", function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+            const img = new Image();
+            img.onload = function () {
+                const canvas = document.getElementById("canvas-selfie");
+                const ctx = canvas.getContext("2d");
+                const size = Math.min(img.width, img.height);
+                const sx = (img.width - size) / 2;
+                const sy = (img.height - size) / 2;
+                ctx.drawImage(img, sx, sy, size, size, 0, 0, 240, 240);
+                fotoSelfieBase64 = canvas.toDataURL("image/jpeg", 0.72);
+                const preview = document.getElementById("selfie-preview");
+                preview.src = fotoSelfieBase64;
+                preview.style.display = "block";
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+
+    // Registrar batida via GPS
+    const btnBater = document.getElementById("btn-bater-ponto");
+    btnBater.addEventListener("click", async function () {
+        if (!coordsAtuais) {
+            setFeedback(false, "Aguarde a leitura do GPS ou toque em 'Atualizar GPS' antes de bater o ponto.");
+            atualizarLocalizacao();
+            return;
+        }
+        btnBater.disabled = true;
+        try {
+            const resp = await fetch(URL_BATER, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+                body: JSON.stringify({
+                    latitude: coordsAtuais.latitude.toFixed(6),
+                    longitude: coordsAtuais.longitude.toFixed(6),
+                    precisao_gps: coordsAtuais.precisao.toFixed(2),
+                    tipo: document.getElementById("app-tipo").value,
+                    observacao: document.getElementById("app-obs").value.trim(),
+                    foto_registro: fotoSelfieBase64,
+                }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                throw new Error(data.erro || "Não foi possível registrar o ponto.");
+            }
+
+            const c = data.comprovante;
+            const compBox = document.getElementById("comprovante-imediato");
+            compBox.innerHTML =
+                "<div style='color:var(--success);font-weight:800;font-size:1rem;margin-bottom:6px;'>Ponto registrado! NSR " + c.nsr + "</div>" +
+                "<div style='font-size:0.88rem;'><strong>" + c.tipo_label + "</strong> às <strong>" + c.data_hora + "</strong></div>" +
+                "<div class='muted' style='font-size:0.82rem;margin-top:4px;'>Local: " + c.local + " (" + c.distancia + "m) · Código: <code>" + c.codigo_autenticacao + "</code></div>" +
+                "<div style='margin-top:10px;'><a href='" + data.comprovante_url + "' class='btn btn-primary btn-sm'>Abrir / Imprimir Comprovante</a></div>";
+            compBox.style.display = "block";
+            setFeedback(true, "Batida confirmada com sucesso!");
+
+            // Atualiza lista de hoje
+            const vazio = document.getElementById("vazio-hoje");
+            if (vazio) vazio.remove();
+            const row = document.createElement("div");
+            row.className = "batida-row";
+            row.innerHTML =
+                "<div><div><strong>" + c.hora + "</strong> · <span class='badge badge-ok'>" + c.tipo_label + "</span></div>" +
+                "<div class='muted' style='font-size:0.78rem;margin-top:3px;'>NSR " + c.nsr + " · " + c.local + " (" + c.distancia + "m)</div></div>" +
+                "<a href='" + data.comprovante_url + "' class='btn btn-secondary btn-sm'>Comprovante</a>";
+            document.getElementById("lista-hoje").prepend(row);
+
+            const qtdEl = document.getElementById("qtd-hoje");
+            qtdEl.textContent = String(parseInt(qtdEl.textContent || "0", 10) + 1);
+            if (data.proxima_label) {
+                document.getElementById("label-proxima").textContent = data.proxima_label;
+                const optAuto = document.getElementById("app-tipo").options[0];
+                if (optAuto) optAuto.textContent = "Automático (" + data.proxima_label + ")";
+            }
+            document.getElementById("app-obs").value = "";
+            fotoSelfieBase64 = "";
+            document.getElementById("selfie-preview").style.display = "none";
+        } catch (err) {
+            setFeedback(false, err.message || "Falha ao registrar ponto.");
+        } finally {
+            btnBater.disabled = false;
+        }
+    });
+})();
+</script>
+{% endblock %}

@@ -1,6 +1,27 @@
 from django.contrib import admin
+from django.db.models import F
+from django.urls import reverse
+from django.utils.html import format_html
 
 from .models import Categoria, Produto
+
+
+class EstoqueBaixoFilter(admin.SimpleListFilter):
+    title = "estoque baixo"
+    parameter_name = "estoque_baixo"
+
+    def lookups(self, request, model_admin):
+        return (
+            ("sim", "Sim"),
+            ("nao", "Não"),
+        )
+
+    def queryset(self, request, queryset):
+        if self.value() == "sim":
+            return queryset.filter(estoque_atual__lte=F("estoque_minimo"))
+        if self.value() == "nao":
+            return queryset.filter(estoque_atual__gt=F("estoque_minimo"))
+        return queryset
 
 
 @admin.register(Categoria)
@@ -21,12 +42,13 @@ class ProdutoAdmin(admin.ModelAdmin):
         "preco_venda",
         "estoque_atual",
         "mostrar_estoque_baixo",
+        "link_movimentacoes",
         "ativo",
     )
     search_fields = ("nome", "sku", "codigo_barras")
-    list_filter = ("ativo", "categoria", "unidade")
+    list_filter = ("ativo", EstoqueBaixoFilter, "categoria", "unidade")
     autocomplete_fields = ("categoria", "fornecedor_padrao")
-    readonly_fields = ("criado_em", "atualizado_em")
+    readonly_fields = ("estoque_atual", "criado_em", "atualizado_em")
     fieldsets = (
         (
             "Identificação",
@@ -51,6 +73,9 @@ class ProdutoAdmin(admin.ModelAdmin):
             "Estoque",
             {
                 "fields": ("estoque_atual", "estoque_minimo"),
+                "description": (
+                    "O saldo atual é atualizado automaticamente pelas movimentações de estoque."
+                ),
             },
         ),
         (
@@ -64,3 +89,11 @@ class ProdutoAdmin(admin.ModelAdmin):
     @admin.display(boolean=True, description="Estoque baixo")
     def mostrar_estoque_baixo(self, obj):
         return obj.estoque_baixo
+
+    @admin.display(description="Histórico")
+    def link_movimentacoes(self, obj):
+        url = (
+            f"{reverse('admin:estoque_movimentacaoestoque_changelist')}"
+            f"?produto__id__exact={obj.pk}"
+        )
+        return format_html('<a href="{}">Movimentações</a>', url)

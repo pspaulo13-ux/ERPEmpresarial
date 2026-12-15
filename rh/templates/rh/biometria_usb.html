@@ -1,0 +1,627 @@
+{% extends "base.html" %}
+
+{% block title %}Biometria USB (Digital e Facial) | RH | ERP Empresarial{% endblock %}
+
+{% block extra_head %}
+<style>
+    .usb-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 600;
+    }
+    .usb-ok {
+        background: #dcfce7;
+        color: #166534;
+    }
+    .usb-warn {
+        background: #fef3c7;
+        color: #92400e;
+    }
+    .camera-stage {
+        position: relative;
+        width: 100%;
+        max-width: 380px;
+        aspect-ratio: 4 / 3;
+        background: #0f172a;
+        border-radius: 10px;
+        overflow: hidden;
+        margin: 12px auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
+        font-size: 0.9rem;
+    }
+    .camera-stage video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: none;
+    }
+    .camera-guide {
+        position: absolute;
+        width: 50%;
+        height: 65%;
+        border: 2px dashed rgba(255, 255, 255, 0.8);
+        border-radius: 50%;
+        pointer-events: none;
+        display: none;
+        box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.28);
+    }
+    .feedback-box {
+        display: none;
+        margin-top: 12px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-size: 0.9rem;
+        font-weight: 600;
+    }
+    .feedback-ok {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+    }
+    .feedback-err {
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
+    }
+    .feedback-info {
+        background: #dbeafe;
+        color: #1e40af;
+        border: 1px solid #93c5fd;
+    }
+    .avatar-bio {
+        width: 44px;
+        height: 44px;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+    }
+    .usb-device-item {
+        padding: 8px 10px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        margin-bottom: 8px;
+        background: #f8fafc;
+        font-size: 0.88rem;
+    }
+    pre.code-block {
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 12px 14px;
+        border-radius: 8px;
+        overflow-x: auto;
+        font-size: 0.82rem;
+        line-height: 1.45;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Biometria USB — Leitor Digital e Reconhecimento Facial</h1>
+        <p class="page-subtitle">Reconhecimento automático de leitores digitais USB (Windows Hello / FIDO2), câmeras faciais USB e leitores industriais via agente local.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'rh:relogio' %}" class="btn btn-success">Abrir Relógio de Ponto</a>
+        <a href="{% url 'rh:funcionarios' %}" class="btn btn-secondary">Funcionários</a>
+        <a href="{% url 'rh:ponto_lista' %}" class="btn btn-secondary">Folhas de Ponto</a>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Digitais / Biometria USB</div>
+        <div class="kpi-value" style="color: var(--primary);">{{ qtd_digitais }}</div>
+        <div class="muted">Leitor digital USB / Windows Hello</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Perfis Faciais (Câmera USB)</div>
+        <div class="kpi-value" style="color: var(--success);">{{ qtd_faciais }}</div>
+        <div class="muted">Reconhecimento facial ao vivo</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Dispositivos USB Detectados (PC)</div>
+        <div class="kpi-value">{{ dispositivos_usb|length }}</div>
+        <div class="muted">Biometria e câmeras conectadas no Windows</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="actions-row" style="justify-content: space-between; margin-bottom: 12px;">
+        <h2 style="margin: 0;">1. Diagnóstico de Hardware USB Conectado</h2>
+        <a href="{% url 'rh:biometria' %}" class="btn btn-secondary btn-sm">Atualizar Detecção USB</a>
+    </div>
+    <div class="grid grid-2">
+        <div>
+            <h3 style="font-size: 0.95rem; margin: 0 0 8px;">Dispositivos USB no Windows (PnP)</h3>
+            {% if dispositivos_usb %}
+                {% for d in dispositivos_usb %}
+                <div class="usb-device-item">
+                    <div style="display: flex; justify-content: space-between; gap: 8px; align-items: center;">
+                        <strong>{{ d.nome }}</strong>
+                        <span class="badge {% if d.classe == 'Biometric' %}badge-success{% else %}badge-info{% endif %}">{{ d.classe }}</span>
+                    </div>
+                    <div class="muted" style="font-size: 0.8rem; margin-top: 2px;">
+                        {{ d.fabricante|default:"Fabricante padrão" }} · <code>{{ d.id_usb|truncatechars:48 }}</code>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="usb-device-item muted">
+                    Nenhum leitor biométrico ou câmera USB listado pelo Windows neste momento. Conecte o leitor ou câmera na porta USB e clique em <strong>Atualizar Detecção USB</strong>.
+                </div>
+            {% endif %}
+        </div>
+        <div>
+            <h3 style="font-size: 0.95rem; margin: 0 0 8px;">Status em Tempo Real no Navegador</h3>
+            <div class="usb-device-item">
+                <div><strong>Leitor Digital USB / Windows Hello (WebAuthn):</strong></div>
+                <div id="status-webauthn" style="margin-top: 6px;">
+                    <span class="usb-status-pill usb-warn">Verificando suporte...</span>
+                </div>
+            </div>
+            <div class="usb-device-item">
+                <div><strong>Câmeras USB disponíveis (Reconhecimento Facial):</strong></div>
+                <div id="status-cameras" style="margin-top: 6px;">
+                    <span class="usb-status-pill usb-warn">Verificando câmeras USB...</span>
+                </div>
+            </div>
+            <div class="muted" style="font-size: 0.82rem; margin-top: 6px;">
+                Dica: os navegadores liberam leitor digital WebAuthn e câmera USB automaticamente em <code>http://localhost</code>, <code>http://127.0.0.1</code> ou <code>https://</code>.
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2" style="align-items: start;">
+    <section class="card">
+        <h2>2. Cadastrar Leitor Digital USB (WebAuthn / Windows Hello)</h2>
+        <p class="muted" style="margin-top: 0;">
+            Conecte um leitor digital USB compatível com Windows Hello / FIDO2 (ou câmera infravermelho Windows Hello), selecione o funcionário e clique para capturar a biometria.
+        </p>
+
+        <div style="margin-bottom: 12px;">
+            <label for="webauthn-func">Funcionário *</label>
+            <select id="webauthn-func">
+                <option value="">Selecione um funcionário...</option>
+                {% for f in funcionarios_ativos %}
+                <option value="{{ f.pk }}">{{ f.nome }} — {{ f.get_setor_display }} ({{ f.cpf }})</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div style="margin-bottom: 14px;">
+            <label for="webauthn-disp">Identificação do leitor USB</label>
+            <input type="text" id="webauthn-disp" value="Leitor Digital USB / Windows Hello" placeholder="Ex.: Leitor Digital USB Balcão">
+        </div>
+
+        <button type="button" id="btn-cadastrar-webauthn" class="btn btn-primary" style="width: 100%; padding: 12px;">
+            Cadastrar Digital / Biometria USB
+        </button>
+
+        <div id="feedback-webauthn" class="feedback-box"></div>
+    </section>
+
+    <section class="card">
+        <h2>3. Cadastrar Rosto via Câmera USB (Facial)</h2>
+        <p class="muted" style="margin-top: 0;">
+            Funciona com qualquer webcam ou câmera facial USB conectada ao PC. Posicione o rosto centralizado no guia pontilhado com boa iluminação.
+        </p>
+
+        <div class="grid grid-2" style="margin-bottom: 10px;">
+            <div>
+                <label for="facial-func">Funcionário *</label>
+                <select id="facial-func">
+                    <option value="">Selecione um funcionário...</option>
+                    {% for f in funcionarios_ativos %}
+                    <option value="{{ f.pk }}">{{ f.nome }} — {{ f.get_setor_display }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="camera-select">Câmera USB</label>
+                <select id="camera-select">
+                    <option value="">Câmera USB padrão</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="camera-stage">
+            <span id="camera-placeholder">Clique em "Ativar Câmera USB" para visualizar</span>
+            <video id="video-facial" autoplay playsinline muted></video>
+            <div id="camera-guide" class="camera-guide"></div>
+        </div>
+        <canvas id="canvas-vetor" width="16" height="16" style="display: none;"></canvas>
+        <canvas id="canvas-foto" width="240" height="180" style="display: none;"></canvas>
+
+        <div class="actions-row" style="margin-top: 10px;">
+            <button type="button" id="btn-ativar-camera" class="btn btn-secondary" style="flex: 1;">
+                Ativar Câmera USB
+            </button>
+            <button type="button" id="btn-capturar-facial" class="btn btn-success" style="flex: 1;" disabled>
+                Capturar e Cadastrar Rosto
+            </button>
+        </div>
+
+        <div id="feedback-facial" class="feedback-box"></div>
+    </section>
+</div>
+
+<div class="card">
+    <h2>Credenciais Biométricas Cadastradas ({{ credenciais|length }})</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Foto</th>
+                    <th>Funcionário / Setor</th>
+                    <th>Tipo de Biometria</th>
+                    <th>Dispositivo USB</th>
+                    <th>Último Uso</th>
+                    <th class="text-right">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in credenciais %}
+                <tr>
+                    <td>
+                        {% if c.foto_referencia %}
+                        <img src="{{ c.foto_referencia }}" alt="Foto {{ c.funcionario.nome }}" class="avatar-bio">
+                        {% else %}
+                        <span class="badge badge-info">USB</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <strong>{{ c.funcionario.nome }}</strong>
+                        <div class="muted">{{ c.funcionario.get_setor_display }} · {{ c.funcionario.cargo }}</div>
+                    </td>
+                    <td>
+                        {% if c.tipo == "DIGITAL_WEBAUTHN" %}
+                        <span class="badge badge-info">{{ c.get_tipo_display }}</span>
+                        {% elif c.tipo == "FACIAL_CAMERA_USB" %}
+                        <span class="badge badge-success">{{ c.get_tipo_display }}</span>
+                        {% else %}
+                        <span class="badge badge-warning">{{ c.get_tipo_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ c.nome_dispositivo|default:"Dispositivo USB" }}</td>
+                    <td class="muted">
+                        {% if c.ultimo_uso_em %}
+                        {{ c.ultimo_uso_em|date:"d/m/Y H:i" }}
+                        {% else %}
+                        Nunca utilizado
+                        {% endif %}
+                    </td>
+                    <td class="text-right">
+                        <form method="post" action="{% url 'rh:excluir_biometria' c.pk %}" style="display: inline;" onsubmit="return confirm('Remover esta credencial biométrica de {{ c.funcionario.nome }}?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-danger btn-sm">Remover</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhuma biometria cadastrada ainda. Use os formulários acima para cadastrar a digital ou o rosto dos funcionários.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <details>
+        <summary style="cursor: pointer; font-weight: 700; font-size: 1rem;">
+            Integração Avançada: Leitores USB Proprietários com SDK Local (Control iD, Nitgen, Futronic, DigitalPersona, ZKTeco)
+        </summary>
+        <div style="margin-top: 12px; font-size: 0.9rem;">
+            <p class="muted">
+                Se o seu leitor biométrico USB não usa Windows Hello/WebAuthn e utiliza SDK próprio do fabricante, o serviço local do leitor pode enviar a leitura diretamente para este endpoint do ERP:
+            </p>
+            <p>
+                <strong>Endpoint POST:</strong> <code>{{ api_endpoint_url }}</code> ·
+                Status do Token (<code>BIOMETRIA_API_TOKEN</code>):
+                {% if token_configurado %}
+                <span class="badge badge-success">Configurado</span>
+                {% else %}
+                <span class="badge badge-warning">Defina BIOMETRIA_API_TOKEN no .env</span>
+                {% endif %}
+            </p>
+<pre class="code-block">POST {{ api_endpoint_url }}
+Content-Type: application/json
+X-Biometria-Token: &lt;SEU_BIOMETRIA_API_TOKEN&gt;
+
+{
+  "identificador": "111.222.333-44",
+  "dispositivo": "Control iD iDBio USB",
+  "confianca": "99.5",
+  "tipo": ""
+}</pre>
+        </div>
+    </details>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const URL_WEBAUTHN_INICIAR = "{% url 'rh:webauthn_cadastro_iniciar' %}";
+    const URL_WEBAUTHN_FINALIZAR = "{% url 'rh:webauthn_cadastro_finalizar' %}";
+    const URL_FACIAL_CADASTRAR = "{% url 'rh:facial_cadastrar' %}";
+
+    function getCookie(name) {
+        const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+        return match ? decodeURIComponent(match[2]) : "";
+    }
+
+    function b64urlToBuf(b64url) {
+        const pad = "=".repeat((4 - (b64url.length % 4)) % 4);
+        const b64 = (b64url + pad).replace(/-/g, "+").replace(/_/g, "/");
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes.buffer;
+    }
+
+    function bufToB64url(buf) {
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function showFeedback(elId, tipo, msg) {
+        const el = document.getElementById(elId);
+        el.className = "feedback-box " + (tipo === "ok" ? "feedback-ok" : tipo === "info" ? "feedback-info" : "feedback-err");
+        el.textContent = msg;
+        el.style.display = "block";
+    }
+
+    // 1. Diagnóstico do navegador (WebAuthn + Câmeras USB)
+    async function diagnosticarHardwareNavegador() {
+        const elWeb = document.getElementById("status-webauthn");
+        const elCam = document.getElementById("status-cameras");
+        const camSelect = document.getElementById("camera-select");
+
+        if (window.PublicKeyCredential) {
+            try {
+                const disponivel = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+                if (disponivel) {
+                    elWeb.innerHTML = '<span class="usb-status-pill usb-ok">Leitor Biométrico / Windows Hello pronto</span>';
+                } else {
+                    elWeb.innerHTML = '<span class="usb-status-pill usb-warn">WebAuthn suportado (aceita leitor USB FIDO2 / chave de segurança)</span>';
+                }
+            } catch (e) {
+                elWeb.innerHTML = '<span class="usb-status-pill usb-warn">WebAuthn disponível neste navegador</span>';
+            }
+        } else {
+            elWeb.innerHTML = '<span class="usb-status-pill usb-warn">Indisponível (acesse via localhost ou HTTPS)</span>';
+        }
+
+        if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const cameras = devices.filter(d => d.kind === "videoinput");
+                if (cameras.length > 0) {
+                    elCam.innerHTML = '<span class="usb-status-pill usb-ok">' + cameras.length + ' câmera(s) detectada(s)</span>';
+                    camSelect.innerHTML = "";
+                    cameras.forEach((cam, idx) => {
+                        const opt = document.createElement("option");
+                        opt.value = cam.deviceId;
+                        opt.textContent = cam.label || ("Câmera USB #" + (idx + 1));
+                        camSelect.appendChild(opt);
+                    });
+                } else {
+                    elCam.innerHTML = '<span class="usb-status-pill usb-warn">Nenhuma câmera detectada</span>';
+                }
+            } catch (e) {
+                elCam.innerHTML = '<span class="usb-status-pill usb-warn">Permita acesso à câmera para listar dispositivos USB</span>';
+            }
+        } else {
+            elCam.innerHTML = '<span class="usb-status-pill usb-warn">API de câmera requer localhost ou HTTPS</span>';
+        }
+    }
+
+    diagnosticarHardwareNavegador();
+
+    // 2. Cadastro de Digital USB (WebAuthn)
+    document.getElementById("btn-cadastrar-webauthn").addEventListener("click", async function () {
+        const funcId = document.getElementById("webauthn-func").value;
+        const disp = document.getElementById("webauthn-disp").value.trim() || "Leitor Digital USB";
+
+        if (!funcId) {
+            showFeedback("feedback-webauthn", "err", "Selecione um funcionário antes de cadastrar a digital.");
+            return;
+        }
+        if (!window.PublicKeyCredential || !navigator.credentials) {
+            showFeedback("feedback-webauthn", "err", "Este navegador/endereço não suporta WebAuthn. Acesse via http://localhost ou HTTPS.");
+            return;
+        }
+
+        try {
+            showFeedback("feedback-webauthn", "info", "Aguardando leitura no leitor digital USB / Windows Hello...");
+
+            const respIni = await fetch(URL_WEBAUTHN_INICIAR, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken"),
+                },
+                body: JSON.stringify({ funcionario_id: funcId }),
+            });
+            const dataIni = await respIni.json();
+            if (!respIni.ok || !dataIni.ok) {
+                throw new Error(dataIni.erro || "Falha ao iniciar cadastro biométrico.");
+            }
+
+            const pk = dataIni.publicKey;
+            pk.challenge = b64urlToBuf(pk.challenge);
+            pk.user.id = b64urlToBuf(pk.user.id);
+            if (pk.excludeCredentials) {
+                pk.excludeCredentials = pk.excludeCredentials.map(c => ({
+                    type: c.type,
+                    id: b64urlToBuf(c.id),
+                }));
+            }
+
+            const cred = await navigator.credentials.create({ publicKey: pk });
+            if (!cred) {
+                throw new Error("Operação cancelada no leitor biométrico.");
+            }
+
+            const respFin = await fetch(URL_WEBAUTHN_FINALIZAR, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken"),
+                },
+                body: JSON.stringify({
+                    credential_id: bufToB64url(cred.rawId),
+                    client_data_json: bufToB64url(cred.response.clientDataJSON),
+                    attestation_object: bufToB64url(cred.response.attestationObject),
+                    nome_dispositivo: disp,
+                }),
+            });
+            const dataFin = await respFin.json();
+            if (!respFin.ok || !dataFin.ok) {
+                throw new Error(dataFin.erro || "Falha ao salvar credencial biométrica.");
+            }
+
+            showFeedback(
+                "feedback-webauthn",
+                "ok",
+                "Digital cadastrada com sucesso para " + dataFin.funcionario + "! Recarregando lista..."
+            );
+            setTimeout(() => window.location.reload(), 1200);
+        } catch (err) {
+            showFeedback("feedback-webauthn", "err", err.message || "Não foi possível ler o leitor biométrico USB.");
+        }
+    });
+
+    // 3. Cadastro Facial via Câmera USB
+    let streamAtual = null;
+    const videoEl = document.getElementById("video-facial");
+    const placeholderEl = document.getElementById("camera-placeholder");
+    const guideEl = document.getElementById("camera-guide");
+    const btnCapturar = document.getElementById("btn-capturar-facial");
+    const camSelect = document.getElementById("camera-select");
+
+    async function iniciarCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showFeedback("feedback-facial", "err", "Câmera USB requer acesso via http://localhost ou HTTPS.");
+            return;
+        }
+        if (streamAtual) {
+            streamAtual.getTracks().forEach(t => t.stop());
+            streamAtual = null;
+        }
+        try {
+            const deviceId = camSelect.value;
+            const constraints = {
+                video: deviceId
+                    ? { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 480 } }
+                    : { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+                audio: false,
+            };
+            streamAtual = await navigator.mediaDevices.getUserMedia(constraints);
+            videoEl.srcObject = streamAtual;
+            videoEl.style.display = "block";
+            guideEl.style.display = "block";
+            placeholderEl.style.display = "none";
+            btnCapturar.disabled = false;
+            showFeedback("feedback-facial", "info", "Câmera USB ativa. Centralize o rosto no círculo e clique em Capturar.");
+            // Atualiza nomes reais das câmeras após concessão de permissão
+            diagnosticarHardwareNavegador();
+        } catch (err) {
+            showFeedback("feedback-facial", "err", "Não foi possível abrir a câmera USB: " + (err.message || err.name));
+        }
+    }
+
+    document.getElementById("btn-ativar-camera").addEventListener("click", iniciarCamera);
+    camSelect.addEventListener("change", function () {
+        if (streamAtual) iniciarCamera();
+    });
+
+    function extrairVetorEFoto(video) {
+        const vw = video.videoWidth || 640;
+        const vh = video.videoHeight || 480;
+        const cropW = Math.floor(vw * 0.50);
+        const cropH = Math.floor(vh * 0.65);
+        const sx = Math.floor((vw - cropW) / 2);
+        const sy = Math.floor((vh - cropH) / 2);
+
+        const cVet = document.getElementById("canvas-vetor");
+        const ctxVet = cVet.getContext("2d", { willReadFrequently: true });
+        ctxVet.drawImage(video, sx, sy, cropW, cropH, 0, 0, 16, 16);
+        const imgData = ctxVet.getImageData(0, 0, 16, 16).data;
+        const vetor = [];
+        for (let i = 0; i < imgData.length; i += 4) {
+            const lum = 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
+            vetor.push(Math.round(lum * 100) / 100);
+        }
+
+        const cFoto = document.getElementById("canvas-foto");
+        const ctxFoto = cFoto.getContext("2d");
+        ctxFoto.drawImage(video, 0, 0, 240, 180);
+        const foto = cFoto.toDataURL("image/jpeg", 0.72);
+        return { vetor, foto };
+    }
+
+    btnCapturar.addEventListener("click", async function () {
+        const funcId = document.getElementById("facial-func").value;
+        if (!funcId) {
+            showFeedback("feedback-facial", "err", "Selecione um funcionário antes de capturar o rosto.");
+            return;
+        }
+        if (!streamAtual || videoEl.readyState < 2) {
+            showFeedback("feedback-facial", "err", "Ative a câmera USB primeiro.");
+            return;
+        }
+
+        try {
+            const { vetor, foto } = extrairVetorEFoto(videoEl);
+            const labelCam = camSelect.options[camSelect.selectedIndex]
+                ? camSelect.options[camSelect.selectedIndex].textContent
+                : "Câmera Facial USB";
+
+            showFeedback("feedback-facial", "info", "Salvando assinatura facial...");
+            const resp = await fetch(URL_FACIAL_CADASTRAR, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken"),
+                },
+                body: JSON.stringify({
+                    funcionario_id: funcId,
+                    vetor_facial: vetor,
+                    foto_referencia: foto,
+                    nome_dispositivo: labelCam,
+                }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                throw new Error(data.erro || "Falha ao cadastrar reconhecimento facial.");
+            }
+
+            showFeedback(
+                "feedback-facial",
+                "ok",
+                "Rosto cadastrado com sucesso para " + data.funcionario + "! Recarregando lista..."
+            );
+            setTimeout(() => window.location.reload(), 1200);
+        } catch (err) {
+            showFeedback("feedback-facial", "err", err.message || "Erro ao capturar imagem da câmera USB.");
+        }
+    });
+})();
+</script>
+{% endblock %}

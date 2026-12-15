@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Ajustar Conta a Pagar | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Ajustar Conta a Pagar</h1>
+        <p class="page-subtitle">{{ conta.descricao }} · {{ conta.get_categoria_display }}</p>
+    </div>
+    <a href="{% url 'financeiro:contas_pagar' %}" class="btn btn-secondary">Voltar</a>
+</div>
+
+<form method="post" class="card" style="max-width: 680px;">
+    {% csrf_token %}
+    <div class="grid grid-3" style="margin-bottom: 16px;">
+        <div>
+            <label for="id_valor">Valor real da fatura (R$)</label>
+            <input
+                type="number"
+                name="valor"
+                id="id_valor"
+                value="{{ conta.valor|stringformat:'.2f' }}"
+                min="0.01"
+                step="0.01"
+                {% if conta.nota_fiscal_entrada_id %}disabled{% endif %}
+                required
+            >
+            {% if conta.nota_fiscal_entrada_id %}
+            <div class="muted" style="margin-top: 4px;">Valor vinculado à NF não editável.</div>
+            {% endif %}
+        </div>
+        <div>
+            <label for="id_venc">Data de vencimento</label>
+            <input type="date" name="data_vencimento" id="id_venc" value="{{ vencimento_iso }}" required>
+        </div>
+        <div>
+            <label for="id_prog">Data de pagamento programado</label>
+            <input type="date" name="data_pagamento_programado" id="id_prog" value="{{ programado_iso }}" required>
+        </div>
+    </div>
+
+    <div style="margin-bottom: 18px;">
+        <label for="id_obs">Observação</label>
+        <input type="text" name="observacao" id="id_obs" value="{{ conta.observacao }}">
+    </div>
+
+    <div class="actions-row" style="justify-content: flex-end;">
+        <a href="{% url 'financeiro:contas_pagar' %}" class="btn btn-secondary">Cancelar</a>
+        <button type="submit" class="btn btn-success">Salvar ajuste e atualizar DRE</button>
+    </div>
+</form>
+{% endblock %}

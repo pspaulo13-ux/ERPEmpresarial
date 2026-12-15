@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block title %}Livro Diário (Lançamentos Contábeis) | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Livro Diário (Lançamentos Contábeis)</h1>
+        <p class="page-subtitle">Todas as partidas dobradas geradas automaticamente por Vendas, Compras, Financeiro e lançamentos manuais.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'contabil:dre' %}" class="btn btn-secondary">Ver DRE</a>
+        <a href="{% url 'contabil:plano_contas' %}" class="btn btn-secondary">Plano de Contas</a>
+        <a href="{% url 'contabil:novo_lancamento' %}" class="btn btn-primary">+ Lançamento Manual</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="actions-row" style="margin-bottom: 14px;">
+        <a href="{% url 'contabil:lancamentos' %}" class="btn btn-sm {% if not origem_filtro %}btn-primary{% else %}btn-secondary{% endif %}">Todos</a>
+        {% for codigo, rotulo in origem_choices %}
+        <a href="?origem={{ codigo }}" class="btn btn-sm {% if origem_filtro == codigo %}btn-primary{% else %}btn-secondary{% endif %}">{{ rotulo }}</a>
+        {% endfor %}
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th># / Data</th>
+                    <th>Origem</th>
+                    <th>Histórico / Documento</th>
+                    <th>Partidas (Débito / Crédito)</th>
+                    <th class="text-right">Valor</th>
+                    <th class="text-right">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for lanc in lancamentos %}
+                <tr>
+                    <td>
+                        <strong>#{{ lanc.pk }}</strong>
+                        <div class="muted">{{ lanc.data_competencia|date:"d/m/Y" }}</div>
+                    </td>
+                    <td>
+                        <span class="badge {% if lanc.origem == 'ESTORNO' %}badge-warning{% else %}badge-info{% endif %}">
+                            {{ lanc.get_origem_display }}
+                        </span>
+                        {% if lanc.foi_estornado %}
+                        <div class="badge badge-danger" style="margin-top: 3px;">Estornado</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <strong>{{ lanc.historico }}</strong>
+                        {% if lanc.documento_referencia %}
+                        <div class="muted">Doc: {{ lanc.documento_referencia }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% for partida in lanc.partidas.all %}
+                        <div style="font-size: 0.85rem;">
+                            <strong style="color: {% if partida.tipo == 'D' %}var(--primary){% else %}var(--success){% endif %};">
+                                {{ partida.tipo }}
+                            </strong>
+                            {{ partida.conta.codigo }} — {{ partida.conta.nome }}:
+                            <strong>R$ {{ partida.valor|floatformat:2 }}</strong>
+                        </div>
+                        {% endfor %}
+                    </td>
+                    <td class="text-right"><strong>R$ {{ lanc.total_debitos|floatformat:2 }}</strong></td>
+                    <td class="text-right">
+                        {% if lanc.origem == "MANUAL" and not lanc.foi_estornado %}
+                        <form method="post" action="{% url 'contabil:estornar_lancamento' lanc.pk %}" style="margin: 0;" onsubmit="return confirm('Confirma o estorno deste lançamento contábil?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-danger btn-sm">Estornar</button>
+                        </form>
+                        {% else %}
+                        <span class="muted">-</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhum lançamento contábil registrado ainda.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,512 @@
+{% extends "base.html" %}
+
+{% block title %}DRE {{ titulo_periodo }} (Padrão 2027 — CPC 51) | ERP Empresarial{% endblock %}
+
+{% block extra_head %}
+<style>
+    .dre-tabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--border);
+    }
+    .dre-table tr.dre-secao td {
+        background: #e2e8f0;
+        color: #0f172a;
+        font-weight: 800;
+        font-size: 0.82rem;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+        border-top: 2px solid #cbd5e1;
+    }
+    .dre-table tr.dre-grupo td {
+        background: var(--surface-alt);
+        font-weight: 700;
+        border-top: 1px solid var(--border);
+    }
+    .dre-table tr.dre-subtotal td {
+        background: #eff6ff;
+        font-weight: 700;
+        color: var(--text);
+        border-top: 2px solid #bfdbfe;
+    }
+    .dre-table tr.dre-subtotal-cpc td {
+        background: #dbeafe;
+        font-weight: 800;
+        color: #0f172a;
+        border-top: 2px solid #93c5fd;
+    }
+    .dre-table tr.dre-final td {
+        background: #0f172a;
+        color: #fff;
+        font-weight: 700;
+        font-size: 1.04rem;
+    }
+    .dre-table tr.dre-detalhe td:first-child {
+        padding-left: 32px;
+        color: var(--muted);
+    }
+    .dre-matriz th, .dre-matriz td {
+        padding: 8px 8px;
+        font-size: 0.82rem;
+        white-space: nowrap;
+    }
+    .dre-matriz th a {
+        color: var(--primary);
+        text-decoration: none;
+    }
+    .dre-matriz th a:hover { text-decoration: underline; }
+    .dre-matriz tr.linha-destaque td {
+        background: #eff6ff;
+        font-weight: 700;
+    }
+    .dre-matriz tr.linha-final td {
+        background: #0f172a;
+        color: #fff;
+        font-weight: 700;
+    }
+    .val-pos { color: var(--success); }
+    .val-neg { color: var(--danger); }
+    .nota-tecnica {
+        margin-top: 16px;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        font-size: 0.84rem;
+        color: var(--muted);
+    }
+    @media print {
+        .navbar, .no-print { display: none !important; }
+        body { background: #fff; }
+        .card { box-shadow: none; border: 1px solid #ccc; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>DRE — Demonstração do Resultado do Exercício</h1>
+        <p class="page-subtitle">
+            <strong>{{ titulo_periodo }}</strong>
+            ({{ dre.data_inicio|date:"d/m/Y" }} a {{ dre.data_fim|date:"d/m/Y" }})
+            · {{ qtd_lancamentos }} lançamento(s) contábil(eis)
+            <span class="badge badge-info" style="margin-left: 6px;">Padrão 2027 · CPC 51 / IFRS 18</span>
+        </p>
+    </div>
+    <div class="actions-row no-print">
+        <a href="{% url 'contabil:lancamentos' %}" class="btn btn-secondary">Livro Diário</a>
+        <a href="{% url 'contabil:plano_contas' %}" class="btn btn-secondary">Plano de Contas</a>
+        <a href="{% url 'contabil:novo_lancamento' %}" class="btn btn-primary">+ Lançamento Manual</a>
+        <button type="button" class="btn btn-secondary" onclick="window.print()">Imprimir / PDF</button>
+    </div>
+</div>
+
+<div class="card no-print">
+    <div class="dre-tabs">
+        <a href="?modo=mensal&ano={{ ano }}&mes={{ mes }}" class="btn btn-sm {% if modo == 'mensal' %}btn-primary{% else %}btn-secondary{% endif %}">
+            DRE Mensal
+        </a>
+        <a href="?modo=anual&ano={{ ano }}" class="btn btn-sm {% if modo == 'anual' %}btn-primary{% else %}btn-secondary{% endif %}">
+            DRE Anual (Jan–Dez)
+        </a>
+        <a href="?modo=personalizado&data_inicio={{ data_inicio_iso }}&data_fim={{ data_fim_iso }}" class="btn btn-sm {% if modo == 'personalizado' %}btn-primary{% else %}btn-secondary{% endif %}">
+            Período Personalizado
+        </a>
+    </div>
+
+    {% if modo == "mensal" %}
+    <form method="get" class="grid grid-4" style="align-items: end;">
+        <input type="hidden" name="modo" value="mensal">
+        <div>
+            <label for="id_mes">Mês</label>
+            <select name="mes" id="id_mes">
+                {% for num, sigla, nome_mes in meses_choices %}
+                <option value="{{ num }}" {% if mes == num %}selected{% endif %}>{{ nome_mes }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="id_ano">Ano</label>
+            <select name="ano" id="id_ano">
+                {% for a in anos_choices %}
+                <option value="{{ a }}" {% if ano == a %}selected{% endif %}>{{ a }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Consultar mês</button>
+        </div>
+        <div class="actions-row">
+            <a href="?modo=mensal&ano={{ mes_ant_ano }}&mes={{ mes_ant }}" class="btn btn-secondary btn-sm">&larr; Mês anterior</a>
+            <a href="?modo=mensal&ano={{ mes_prox_ano }}&mes={{ mes_prox }}" class="btn btn-secondary btn-sm">Próximo mês &rarr;</a>
+        </div>
+    </form>
+    {% elif modo == "anual" %}
+    <form method="get" class="grid grid-3" style="align-items: end;">
+        <input type="hidden" name="modo" value="anual">
+        <div>
+            <label for="id_ano_anual">Ano do Exercício</label>
+            <select name="ano" id="id_ano_anual">
+                {% for a in anos_choices %}
+                <option value="{{ a }}" {% if ano == a %}selected{% endif %}>{{ a }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Consultar ano</button>
+        </div>
+        <div class="actions-row">
+            <a href="?modo=anual&ano={{ ano_anterior }}" class="btn btn-secondary btn-sm">&larr; {{ ano_anterior }}</a>
+            <a href="?modo=anual&ano={{ ano_proximo }}" class="btn btn-secondary btn-sm">{{ ano_proximo }} &rarr;</a>
+        </div>
+    </form>
+    {% else %}
+    <form method="get" class="grid grid-3" style="align-items: end;">
+        <input type="hidden" name="modo" value="personalizado">
+        <div>
+            <label for="id_data_inicio">Data inicial</label>
+            <input type="date" name="data_inicio" id="id_data_inicio" value="{{ data_inicio_iso }}" required>
+        </div>
+        <div>
+            <label for="id_data_fim">Data final</label>
+            <input type="date" name="data_fim" id="id_data_fim" value="{{ data_fim_iso }}" required>
+        </div>
+        <div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Filtrar período</button>
+        </div>
+    </form>
+    {% endif %}
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Receita Líquida</div>
+        <div class="kpi-value">R$ {{ dre.receita_liquida|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Lucro Operacional — CPC 51 ({{ dre.margem_operacional_pct|floatformat:2 }}%)</div>
+        <div class="kpi-value {% if dre.resultado_operacional >= 0 %}val-pos{% else %}val-neg{% endif %}">R$ {{ dre.resultado_operacional|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Antes Financ. e Tributos — CPC 51</div>
+        <div class="kpi-value {% if dre.resultado_antes_financiamento_tributos >= 0 %}val-pos{% else %}val-neg{% endif %}">
+            R$ {{ dre.resultado_antes_financiamento_tributos|floatformat:2 }}
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Resultado Líquido ({{ dre.margem_liquida_pct|floatformat:2 }}%)</div>
+        <div class="kpi-value {% if dre.resultado_liquido >= 0 %}val-pos{% else %}val-neg{% endif %}">
+            R$ {{ dre.resultado_liquido|floatformat:2 }}
+        </div>
+    </div>
+</div>
+
+{% if modo == "anual" and dre_anual %}
+<div class="card">
+    <h2>Evolução Mensal da DRE (CPC 51) — {{ dre_anual.ano }} (clique no mês para detalhar)</h2>
+    <div class="table-wrap">
+        <table class="dre-matriz">
+            <thead>
+                <tr>
+                    <th>Linha da DRE</th>
+                    {% for m in dre_anual.meses %}
+                    <th class="text-right">
+                        <a href="?modo=mensal&ano={{ dre_anual.ano }}&mes={{ m.mes }}" title="Abrir DRE detalhada de {{ m.nome }}/{{ dre_anual.ano }}">
+                            {{ m.sigla }}
+                        </a>
+                    </th>
+                    {% endfor %}
+                    <th class="text-right">Total {{ dre_anual.ano }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>(+) Receita Bruta</strong></td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.receita_bruta|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right"><strong>{{ dre.receita_bruta|floatformat:2 }}</strong></td>
+                </tr>
+                <tr>
+                    <td>(-) Deduções</td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.deducoes|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right">{{ dre.deducoes|floatformat:2 }}</td>
+                </tr>
+                <tr class="linha-destaque">
+                    <td>(=) Receita Líquida</td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.receita_liquida|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right">{{ dre.receita_liquida|floatformat:2 }}</td>
+                </tr>
+                <tr>
+                    <td>(-) CMV</td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.cmv|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right">{{ dre.cmv|floatformat:2 }}</td>
+                </tr>
+                <tr class="linha-destaque">
+                    <td>(=) Lucro Bruto</td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.lucro_bruto|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right">{{ dre.lucro_bruto|floatformat:2 }}</td>
+                </tr>
+                <tr>
+                    <td>(-) Despesas Operacionais</td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.despesas_operacionais|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right">{{ dre.despesas_operacionais|floatformat:2 }}</td>
+                </tr>
+                <tr class="linha-destaque">
+                    <td>(=) Lucro/Prejuízo Operacional</td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.resultado_operacional|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right">{{ dre.resultado_operacional|floatformat:2 }}</td>
+                </tr>
+                <tr>
+                    <td>(+/-) Investimentos</td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.resultado_investimentos|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right">{{ dre.resultado_investimentos|floatformat:2 }}</td>
+                </tr>
+                <tr class="linha-destaque">
+                    <td>(=) Antes Financ. e Tributos</td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.resultado_antes_financiamento_tributos|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right">{{ dre.resultado_antes_financiamento_tributos|floatformat:2 }}</td>
+                </tr>
+                <tr>
+                    <td>(+/-) Financiamentos</td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.resultado_financiamento|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right">{{ dre.resultado_financiamento|floatformat:2 }}</td>
+                </tr>
+                <tr class="linha-final">
+                    <td>(=) Resultado Líquido</td>
+                    {% for m in dre_anual.meses %}<td class="text-right">{{ m.resultado_liquido|floatformat:2 }}</td>{% endfor %}
+                    <td class="text-right">{{ dre.resultado_liquido|floatformat:2 }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>DRE Detalhada — {{ titulo_periodo }} (CPC 51 / NBC TG 51 / IFRS 18)</h2>
+    <div class="table-wrap">
+        <table class="dre-table">
+            <thead>
+                <tr>
+                    <th>Estrutura da DRE — Padrão 2027 (Regime de Competência)</th>
+                    <th class="text-right" style="width: 170px;">Período Atual (R$)</th>
+                    {% if dre.comparativo %}
+                    <th class="text-right" style="width: 170px;">Comparativo {{ dre.comparativo_label }} (R$)</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="dre-secao">
+                    <td colspan="{% if dre.comparativo %}3{% else %}2{% endif %}">1. Categoria Operacional</td>
+                </tr>
+                <tr class="dre-grupo">
+                    <td>(+) RECEITA BRUTA DE VENDAS E SERVIÇOS</td>
+                    <td class="text-right">R$ {{ dre.receita_bruta|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">R$ {{ dre.comparativo.receita_bruta|floatformat:2 }}</td>{% endif %}
+                </tr>
+                {% for item in dre.receita_bruta_itens %}
+                <tr class="dre-detalhe">
+                    <td>{{ item.codigo }} — {{ item.nome }}</td>
+                    <td class="text-right">R$ {{ item.valor|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">-</td>{% endif %}
+                </tr>
+                {% endfor %}
+
+                <tr class="dre-grupo">
+                    <td>(-) DEDUÇÕES DA RECEITA (Descontos, Devoluções, Transição ICMS/ISS e IS)</td>
+                    <td class="text-right val-neg">- R$ {{ dre.deducoes|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">- R$ {{ dre.comparativo.deducoes|floatformat:2 }}</td>{% endif %}
+                </tr>
+                {% for item in dre.deducoes_itens %}
+                <tr class="dre-detalhe">
+                    <td>{{ item.codigo }} — {{ item.nome }}</td>
+                    <td class="text-right">- R$ {{ item.valor|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">-</td>{% endif %}
+                </tr>
+                {% endfor %}
+
+                <tr class="dre-subtotal">
+                    <td>(=) RECEITA LÍQUIDA</td>
+                    <td class="text-right">R$ {{ dre.receita_liquida|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right">R$ {{ dre.comparativo.receita_liquida|floatformat:2 }}</td>{% endif %}
+                </tr>
+
+                <tr class="dre-grupo">
+                    <td>(-) CUSTO DAS MERCADORIAS VENDIDAS (CMV)</td>
+                    <td class="text-right val-neg">- R$ {{ dre.cmv|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">- R$ {{ dre.comparativo.cmv|floatformat:2 }}</td>{% endif %}
+                </tr>
+                {% for item in dre.cmv_itens %}
+                <tr class="dre-detalhe">
+                    <td>{{ item.codigo }} — {{ item.nome }}</td>
+                    <td class="text-right">- R$ {{ item.valor|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">-</td>{% endif %}
+                </tr>
+                {% endfor %}
+
+                <tr class="dre-subtotal">
+                    <td>(=) LUCRO BRUTO (Margem: {{ dre.margem_bruta_pct|floatformat:2 }}%)</td>
+                    <td class="text-right {% if dre.lucro_bruto >= 0 %}val-pos{% else %}val-neg{% endif %}">
+                        R$ {{ dre.lucro_bruto|floatformat:2 }}
+                    </td>
+                    {% if dre.comparativo %}<td class="text-right">R$ {{ dre.comparativo.lucro_bruto|floatformat:2 }}</td>{% endif %}
+                </tr>
+
+                <tr class="dre-grupo">
+                    <td>(-) DESPESAS OPERACIONAIS (Desagregadas por Natureza)</td>
+                    <td class="text-right val-neg">- R$ {{ dre.despesas_operacionais|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">- R$ {{ dre.comparativo.despesas_operacionais|floatformat:2 }}</td>{% endif %}
+                </tr>
+                {% for item in dre.despesas_operacionais_itens %}
+                <tr class="dre-detalhe">
+                    <td>{{ item.codigo }} — {{ item.nome }}</td>
+                    <td class="text-right">- R$ {{ item.valor|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">-</td>{% endif %}
+                </tr>
+                {% endfor %}
+
+                <tr class="dre-subtotal-cpc">
+                    <td>(=) LUCRO / PREJUÍZO OPERACIONAL (Subtotal obrigatório — CPC 51)</td>
+                    <td class="text-right {% if dre.resultado_operacional >= 0 %}val-pos{% else %}val-neg{% endif %}">
+                        R$ {{ dre.resultado_operacional|floatformat:2 }}
+                    </td>
+                    {% if dre.comparativo %}<td class="text-right">R$ {{ dre.comparativo.resultado_operacional|floatformat:2 }}</td>{% endif %}
+                </tr>
+
+                <tr class="dre-secao">
+                    <td colspan="{% if dre.comparativo %}3{% else %}2{% endif %}">2. Categoria de Investimentos</td>
+                </tr>
+                <tr class="dre-grupo">
+                    <td>(+) RECEITAS DE INVESTIMENTOS (Aplicações, Dividendos, Equivalência)</td>
+                    <td class="text-right">R$ {{ dre.receitas_investimento|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">R$ {{ dre.comparativo.receitas_investimento|floatformat:2 }}</td>{% endif %}
+                </tr>
+                {% for item in dre.receitas_investimento_itens %}
+                <tr class="dre-detalhe">
+                    <td>{{ item.codigo }} — {{ item.nome }}</td>
+                    <td class="text-right">R$ {{ item.valor|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">-</td>{% endif %}
+                </tr>
+                {% endfor %}
+
+                <tr class="dre-grupo">
+                    <td>(-) DESPESAS DE INVESTIMENTOS</td>
+                    <td class="text-right val-neg">- R$ {{ dre.despesas_investimento|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">- R$ {{ dre.comparativo.despesas_investimento|floatformat:2 }}</td>{% endif %}
+                </tr>
+                {% for item in dre.despesas_investimento_itens %}
+                <tr class="dre-detalhe">
+                    <td>{{ item.codigo }} — {{ item.nome }}</td>
+                    <td class="text-right">- R$ {{ item.valor|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">-</td>{% endif %}
+                </tr>
+                {% endfor %}
+
+                <tr class="dre-subtotal-cpc">
+                    <td>(=) RESULTADO ANTES DO FINANCIAMENTO E DOS TRIBUTOS SOBRE O LUCRO (Subtotal obrigatório — CPC 51)</td>
+                    <td class="text-right {% if dre.resultado_antes_financiamento_tributos >= 0 %}val-pos{% else %}val-neg{% endif %}">
+                        R$ {{ dre.resultado_antes_financiamento_tributos|floatformat:2 }}
+                    </td>
+                    {% if dre.comparativo %}<td class="text-right">R$ {{ dre.comparativo.resultado_antes_financiamento_tributos|floatformat:2 }}</td>{% endif %}
+                </tr>
+
+                <tr class="dre-secao">
+                    <td colspan="{% if dre.comparativo %}3{% else %}2{% endif %}">3. Categoria de Financiamentos</td>
+                </tr>
+                <tr class="dre-grupo">
+                    <td>(+) RECEITAS DE FINANCIAMENTOS</td>
+                    <td class="text-right">R$ {{ dre.receitas_financiamento|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">R$ {{ dre.comparativo.receitas_financiamento|floatformat:2 }}</td>{% endif %}
+                </tr>
+                {% for item in dre.receitas_financiamento_itens %}
+                <tr class="dre-detalhe">
+                    <td>{{ item.codigo }} — {{ item.nome }}</td>
+                    <td class="text-right">R$ {{ item.valor|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">-</td>{% endif %}
+                </tr>
+                {% endfor %}
+
+                <tr class="dre-grupo">
+                    <td>(-) DESPESAS DE FINANCIAMENTOS (Juros, Empréstimos, Arrendamentos e Tarifas)</td>
+                    <td class="text-right val-neg">- R$ {{ dre.despesas_financiamento|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">- R$ {{ dre.comparativo.despesas_financiamento|floatformat:2 }}</td>{% endif %}
+                </tr>
+                {% for item in dre.despesas_financiamento_itens %}
+                <tr class="dre-detalhe">
+                    <td>{{ item.codigo }} — {{ item.nome }}</td>
+                    <td class="text-right">- R$ {{ item.valor|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">-</td>{% endif %}
+                </tr>
+                {% endfor %}
+
+                <tr class="dre-subtotal">
+                    <td>(=) RESULTADO ANTES DOS TRIBUTOS SOBRE O LUCRO (LAIR)</td>
+                    <td class="text-right {% if dre.resultado_antes_tributos >= 0 %}val-pos{% else %}val-neg{% endif %}">
+                        R$ {{ dre.resultado_antes_tributos|floatformat:2 }}
+                    </td>
+                    {% if dre.comparativo %}<td class="text-right">R$ {{ dre.comparativo.resultado_antes_tributos|floatformat:2 }}</td>{% endif %}
+                </tr>
+
+                <tr class="dre-secao">
+                    <td colspan="{% if dre.comparativo %}3{% else %}2{% endif %}">4. Tributos sobre o Lucro</td>
+                </tr>
+                <tr class="dre-grupo">
+                    <td>(-) IRPJ E CSLL (Tributos sobre o Lucro)</td>
+                    <td class="text-right val-neg">- R$ {{ dre.impostos_sobre_lucro|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">- R$ {{ dre.comparativo.impostos_sobre_lucro|floatformat:2 }}</td>{% endif %}
+                </tr>
+                {% for item in dre.impostos_sobre_lucro_itens %}
+                <tr class="dre-detalhe">
+                    <td>{{ item.codigo }} — {{ item.nome }}</td>
+                    <td class="text-right">- R$ {{ item.valor|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">-</td>{% endif %}
+                </tr>
+                {% endfor %}
+
+                <tr class="dre-subtotal">
+                    <td>(=) RESULTADO DAS OPERAÇÕES CONTINUADAS</td>
+                    <td class="text-right">R$ {{ dre.resultado_operacoes_continuadas|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right">R$ {{ dre.comparativo.resultado_operacoes_continuadas|floatformat:2 }}</td>{% endif %}
+                </tr>
+
+                {% if dre.operacoes_descontinuadas or dre.comparativo.operacoes_descontinuadas %}
+                <tr class="dre-secao">
+                    <td colspan="{% if dre.comparativo %}3{% else %}2{% endif %}">5. Operações Descontinuadas</td>
+                </tr>
+                <tr class="dre-grupo">
+                    <td>(-) RESULTADO DE OPERAÇÕES DESCONTINUADAS</td>
+                    <td class="text-right val-neg">- R$ {{ dre.operacoes_descontinuadas|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">- R$ {{ dre.comparativo.operacoes_descontinuadas|floatformat:2 }}</td>{% endif %}
+                </tr>
+                {% for item in dre.operacoes_descontinuadas_itens %}
+                <tr class="dre-detalhe">
+                    <td>{{ item.codigo }} — {{ item.nome }}</td>
+                    <td class="text-right">- R$ {{ item.valor|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right muted">-</td>{% endif %}
+                </tr>
+                {% endfor %}
+                {% endif %}
+
+                <tr class="dre-final">
+                    <td>(=) RESULTADO LÍQUIDO DO EXERCÍCIO (Margem Líquida: {{ dre.margem_liquida_pct|floatformat:2 }}%)</td>
+                    <td class="text-right">R$ {{ dre.resultado_liquido|floatformat:2 }}</td>
+                    {% if dre.comparativo %}<td class="text-right">R$ {{ dre.comparativo.resultado_liquido|floatformat:2 }}</td>{% endif %}
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="nota-tecnica">
+        <strong>Nota de conformidade 2027:</strong>
+        Estrutura elaborada conforme o <strong>CPC 51 / NBC TG 51 (IFRS 18)</strong>, segregando os resultados em
+        <em>Operacional</em>, <em>Investimentos</em>, <em>Financiamentos</em>, <em>Tributos sobre o Lucro</em> e
+        <em>Operações Descontinuadas</em>, com apresentação comparativa do período anterior.
+        Em conformidade com a <strong>Reforma Tributária (EC 132/2023)</strong>, os tributos sobre o valor agregado
+        <strong>CBS</strong> e <strong>IBS</strong> operam "por fora" em contas patrimoniais (<code>1.1.04</code>, <code>1.1.05</code>,
+        <code>2.1.02</code>, <code>2.1.03</code>), mantendo a Receita Bruta limpa desses tributos.
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}Conferência do Caixa #{{ caixa.pk }} | ERP Empresarial{% endblock %}
+
+{% block extra_head %}
+<style>
+    @media print {
+        .navbar, .no-print { display: none !important; }
+        body { background: #fff; }
+        .card { box-shadow: none; border: 1px solid #ccc; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Comprovante de Fechamento — Caixa #{{ caixa.pk }}</h1>
+        <p class="page-subtitle">
+            Abertura: {{ caixa.aberto_em|date:"d/m/Y H:i" }} ({{ caixa.operador.get_username|default:"-" }})
+            {% if caixa.fechado_em %}· Fechamento: {{ caixa.fechado_em|date:"d/m/Y H:i" }} ({{ caixa.fechado_por.get_username|default:"-" }}){% endif %}
+        </p>
+    </div>
+    <div class="actions-row no-print">
+        <a href="{% url 'vendas:caixa' %}" class="btn btn-secondary">Voltar ao Caixa</a>
+        <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir / PDF</button>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Fundo de Abertura</div>
+        <div class="kpi-value">R$ {{ caixa.valor_abertura|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Total Vendido ({{ resumo.qtd_vendas }})</div>
+        <div class="kpi-value" style="color: var(--primary);">R$ {{ resumo.total_vendas|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Total de Sangrias</div>
+        <div class="kpi-value" style="color: var(--danger);">- R$ {{ resumo.total_sangrias|floatformat:2 }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Resultado da Conferência</div>
+        <div class="kpi-value" style="font-size: 1.15rem; margin-top: 6px;">
+            {% if caixa.status == "ABERTO" %}
+                <span class="badge badge-warning">Caixa em aberto</span>
+            {% elif caixa.diferenca_total == 0 %}
+                <span class="badge badge-success">Caixa Batido (R$ 0,00)</span>
+            {% elif caixa.diferenca_total > 0 %}
+                <span class="badge badge-info">Sobra +R$ {{ caixa.diferenca_total|floatformat:2 }}</span>
+            {% else %}
+                <span class="badge badge-danger">Falta R$ {{ caixa.diferenca_total|floatformat:2 }}</span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Conferência por Forma de Pagamento</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Modalidade</th>
+                    <th class="text-right">Esperado (Sistema)</th>
+                    <th class="text-right">Conferido (Operador)</th>
+                    <th class="text-right">Diferença</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Dinheiro na Gaveta</strong> (Abertura + Vendas Dinheiro + Suprimentos - Sangrias)</td>
+                    <td class="text-right">R$ {{ resumo.esperado_dinheiro|floatformat:2 }}</td>
+                    <td class="text-right">{% if caixa.conferido_dinheiro is not None %}R$ {{ caixa.conferido_dinheiro|floatformat:2 }}{% else %}-{% endif %}</td>
+                    <td class="text-right">{% if resumo.dif_dinheiro is not None %}R$ {{ resumo.dif_dinheiro|floatformat:2 }}{% else %}-{% endif %}</td>
+                </tr>
+                <tr>
+                    <td><strong>PIX</strong> ({{ resumo.qtd_pix }} venda(s))</td>
+                    <td class="text-right">R$ {{ resumo.esperado_pix|floatformat:2 }}</td>
+                    <td class="text-right">{% if caixa.conferido_pix is not None %}R$ {{ caixa.conferido_pix|floatformat:2 }}{% else %}-{% endif %}</td>
+                    <td class="text-right">{% if resumo.dif_pix is not None %}R$ {{ resumo.dif_pix|floatformat:2 }}{% else %}-{% endif %}</td>
+                </tr>
+                <tr>
+                    <td><strong>Cartão de Débito</strong> ({{ resumo.qtd_debito }} venda(s))</td>
+                    <td class="text-right">R$ {{ resumo.esperado_debito|floatformat:2 }}</td>
+                    <td class="text-right">{% if caixa.conferido_debito is not None %}R$ {{ caixa.conferido_debito|floatformat:2 }}{% else %}-{% endif %}</td>
+                    <td class="text-right">{% if resumo.dif_debito is not None %}R$ {{ resumo.dif_debito|floatformat:2 }}{% else %}-{% endif %}</td>
+                </tr>
+                <tr>
+                    <td><strong>Cartão de Crédito</strong> ({{ resumo.qtd_credito }} venda(s))</td>
+                    <td class="text-right">R$ {{ resumo.esperado_credito|floatformat:2 }}</td>
+                    <td class="text-right">{% if caixa.conferido_credito is not None %}R$ {{ caixa.conferido_credito|floatformat:2 }}{% else %}-{% endif %}</td>
+                    <td class="text-right">{% if resumo.dif_credito is not None %}R$ {{ resumo.dif_credito|floatformat:2 }}{% else %}-{% endif %}</td>
+                </tr>
+            </tbody>
+            <tfoot>
+                <tr style="background: var(--surface-alt); font-weight: 700;">
+                    <td>TOTAL</td>
+                    <td class="text-right">R$ {{ resumo.total_esperado|floatformat:2 }}</td>
+                    <td class="text-right">{% if resumo.total_conferido is not None %}R$ {{ resumo.total_conferido|floatformat:2 }}{% else %}-{% endif %}</td>
+                    <td class="text-right">R$ {{ caixa.diferenca_total|floatformat:2 }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    {% if caixa.observacao_fechamento %}
+    <p class="muted" style="margin-top: 12px;"><strong>Observação:</strong> {{ caixa.observacao_fechamento }}</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Sangrias e Suprimentos</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Data / Hora</th>
+                    <th>Tipo</th>
+                    <th>Motivo</th>
+                    <th>Usuário</th>
+                    <th class="text-right">Valor</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in resumo.movimentos %}
+                <tr>
+                    <td>{{ m.criado_em|date:"d/m/Y H:i" }}</td>
+                    <td>{{ m.get_tipo_display }}</td>
+                    <td>{{ m.motivo }}</td>
+                    <td>{{ m.usuario.get_username|default:"-" }}</td>
+                    <td class="text-right"><strong>{% if m.tipo == "SANGRIA" %}-{% else %}+{% endif %} R$ {{ m.valor|floatformat:2 }}</strong></td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="muted" style="text-align: center;">Sem sangrias ou suprimentos neste caixa.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

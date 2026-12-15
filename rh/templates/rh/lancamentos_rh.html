@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+
+{% block title %}Folha de Pagamento, 13º e Encargos (RH) | ERP Empresarial{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>RH — Folha de Pagamento, 13º, FGTS e Encargos</h1>
+        <p class="page-subtitle">Todos os lançamentos alimentam automaticamente o Contas a Pagar e a DRE (separando Administrativo e Operacional).</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'rh:ponto_lista' %}" class="btn btn-success">Folha de Ponto</a>
+        <a href="{% url 'rh:funcionarios' %}" class="btn btn-secondary">Cadastro de Funcionários</a>
+        <a href="{% url 'financeiro:contas_pagar' %}" class="btn btn-secondary">Contas a Pagar</a>
+        <a href="{% url 'contabil:dre' %}" class="btn btn-primary">Ver na DRE</a>
+    </div>
+</div>
+
+{{ funcionarios_json|json_script:"rh-funcionarios-data" }}
+
+<div class="grid grid-2" style="align-items: start;">
+    <section class="card">
+        <h2>Gerar Folha Mensal + FGTS em Lote</h2>
+        <p class="muted" style="margin-top: 0;">Gera folha e guia de FGTS (8%) para todos os {{ funcionarios_ativos|length }} funcionário(s) ativo(s).</p>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="lote_folha">
+            <div class="grid grid-2" style="margin-bottom: 12px;">
+                <div>
+                    <label for="id_lote_mes">Mês competência</label>
+                    <select name="mes" id="id_lote_mes">
+                        {% for num, sigla, nome_m in meses_choices %}
+                        <option value="{{ num }}" {% if mes_atual == num %}selected{% endif %}>{{ nome_m }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="id_lote_ano">Ano</label>
+                    <input type="number" name="ano" id="id_lote_ano" value="{{ ano_atual }}" min="2020" max="2100">
+                </div>
+                <div>
+                    <label for="id_venc_folha">Vencimento da Folha *</label>
+                    <input type="date" name="vencimento_folha" id="id_venc_folha" value="{{ hoje_iso }}" required>
+                </div>
+                <div>
+                    <label for="id_venc_fgts">Vencimento do FGTS</label>
+                    <input type="date" name="vencimento_fgts" id="id_venc_fgts" value="{{ hoje_iso }}">
+                </div>
+            </div>
+            <label style="display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; cursor: pointer;">
+                <input type="checkbox" name="incluir_fgts" checked> Gerar também guia de FGTS (8%) automaticamente
+            </label>
+            <div>
+                <button type="submit" class="btn btn-success">Gerar Folha + FGTS do Mês</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Gerar 13º Salário em Lote</h2>
+        <p class="muted" style="margin-top: 0;">Gera 1ª parcela (50%), 2ª parcela (50%) ou integral (100%) para toda a equipe ativa.</p>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="acao" value="lote_13">
+            <div class="grid grid-2" style="margin-bottom: 12px;">
+                <div>
+                    <label for="id_13_mes">Mês competência</label>
+                    <select name="mes" id="id_13_mes">
+                        {% for num, sigla, nome_m in meses_choices %}
+                        <option value="{{ num }}" {% if num == 11 %}selected{% endif %}>{{ nome_m }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="id_13_ano">Ano</label>
+                    <input type="number" name="ano" id="id_13_ano" value="{{ ano_atual }}" min="2020" max="2100">
+                </div>
+                <div>
+                    <label for="id_13_pct">Percentual (%)</label>
+                    <select name="percentual" id="id_13_pct">
+                        <option value="50">50% (1ª ou 2ª parcela)</option>
+                        <option value="100">100% (Integral)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="id_venc_13">Vencimento *</label>
+                    <input type="date" name="vencimento_13" id="id_venc_13" value="{{ hoje_iso }}" required>
+                </div>
+                <div style="grid-column: span 2;">
+                    <label for="id_desc_13">Descrição</label>
+                    <input type="text" name="descricao_parcela" id="id_desc_13" value="13º Salário - 1ª Parcela">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Gerar 13º Salário em Lote</button>
+        </form>
+    </section>
+</div>
+
+<section class="card">
+    <h2>Lançamento Individual de RH (Folha, 13º, FGTS, INSS, Férias, Benefícios, Rescisão)</h2>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="individual">
+        <div class="grid grid-4" style="margin-bottom: 12px;">
+            <div style="grid-column: span 2;">
+                <label for="id_func_ind">Funcionário *</label>
+                <select name="funcionario" id="id_func_ind" required>
+                    <option value="">Selecione um funcionário...</option>
+                    {% for f in funcionarios_ativos %}
+                    <option value="{{ f.pk }}">{{ f.nome }} ({{ f.get_setor_display }} · Salário R$ {{ f.salario_base|floatformat:2 }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="id_tipo_ind">Tipo de conta RH *</label>
+                <select name="tipo" id="id_tipo_ind">
+                    {% for codigo, rotulo in tipo_choices %}
+                    <option value="{{ codigo }}">{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="id_forma_ind">Forma de pagamento</label>
+                <select name="forma_pagamento" id="id_forma_ind">
+                    {% for codigo, rotulo in formas_pagamento %}
+                    <option value="{{ codigo }}" {% if codigo == "PIX" %}selected{% endif %}>{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="id_mes_ind">Mês competência</label>
+                <select name="competencia_mes" id="id_mes_ind">
+                    {% for num, sigla, nome_m in meses_choices %}
+                    <option value="{{ num }}" {% if mes_atual == num %}selected{% endif %}>{{ nome_m }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="id_ano_ind">Ano</label>
+                <input type="number" name="competencia_ano" id="id_ano_ind" value="{{ ano_atual }}" min="2020" max="2100">
+            </div>
+            <div>
+                <label for="id_bruto_ind">Valor bruto / base (R$) *</label>
+                <input type="number" name="valor_bruto" id="id_bruto_ind" min="0.01" step="0.01" required>
+            </div>
+            <div>
+                <label for="id_venc_ind">Vencimento / Pagamento *</label>
+                <input type="date" name="data_vencimento" id="id_venc_ind" value="{{ hoje_iso }}" required>
+            </div>
+            <div>
+                <label for="id_acres_ind">Adicionais / Hora extra (R$)</label>
+                <input type="number" name="acrescimos" id="id_acres_ind" value="0.00" min="0" step="0.01">
+            </div>
+            <div>
+                <label for="id_desc_ind">Descontos (R$)</label>
+                <input type="number" name="descontos" id="id_desc_ind" value="0.00" min="0" step="0.01">
+            </div>
+            <div style="grid-column: span 2;">
+                <label for="id_obs_ind">Observação</label>
+                <input type="text" name="observacao" id="id_obs_ind" placeholder="Opcional (ex.: 10h extras, férias proporcionais...)">
+            </div>
+        </div>
+        <div class="actions-row" style="justify-content: space-between;">
+            <label style="display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer;">
+                <input type="checkbox" name="pago_a_vista"> Já pago no ato (à vista)
+            </label>
+            <button type="submit" class="btn btn-success">Lançar no Contas a Pagar e DRE</button>
+        </div>
+    </form>
+</section>
+
+<div class="card">
+    <div class="page-header" style="margin-bottom: 12px;">
+        <h2 style="margin: 0;">Lançamentos de RH (Total confirmado exibido: R$ {{ total_confirmado|floatformat:2 }})</h2>
+    </div>
+
+    <form method="get" class="grid grid-4" style="margin-bottom: 14px; align-items: end;">
+        <div>
+            <label for="f_mes">Mês</label>
+            <select name="mes" id="f_mes">
+                <option value="">Todos</option>
+                {% for num, sigla, nome_m in meses_choices %}
+                <option value="{{ num }}" {% if mes_filtro == num|stringformat:'s' %}selected{% endif %}>{{ nome_m }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="f_tipo">Tipo</label>
+            <select name="tipo" id="f_tipo">
+                <option value="">Todos</option>
+                {% for codigo, rotulo in tipo_choices %}
+                <option value="{{ codigo }}" {% if tipo_filtro == codigo %}selected{% endif %}>{{ rotulo }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="f_setor">Setor</label>
+            <select name="setor" id="f_setor">
+                <option value="">Todos</option>
+                {% for codigo, rotulo in setor_choices %}
+                <option value="{{ codigo }}" {% if setor_filtro == codigo %}selected{% endif %}>{{ rotulo }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <button type="submit" class="btn btn-secondary" style="width: 100%;">Filtrar</button>
+        </div>
+    </form>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Competência</th>
+                    <th>Funcionário / Setor</th>
+                    <th>Tipo</th>
+                    <th>Vencimento</th>
+                    <th>Status / Financeiro</th>
+                    <th class="text-right">Valor Líquido</th>
+                    <th class="text-right">Ação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in lancamentos %}
+                <tr>
+                    <td><strong>{{ l.competencia_label }}</strong></td>
+                    <td>
+                        <strong>{{ l.funcionario.nome }}</strong>
+                        <div class="muted">{{ l.funcionario.get_setor_display }} · {{ l.funcionario.cargo }}</div>
+                    </td>
+                    <td>{{ l.get_tipo_display }}</td>
+                    <td>{{ l.data_vencimento|date:"d/m/Y" }}</td>
+                    <td>
+                        {% if l.status == "CONFIRMADO" %}
+                        <span class="badge badge-success">No Financeiro e DRE</span>
+                        {% if l.conta_pagar %}
+                        <div class="muted">Conta #{{ l.conta_pagar.pk }} ({{ l.conta_pagar.get_status_display }})</div>
+                        {% endif %}
+                        {% elif l.status == "CANCELADO" %}
+                        <span class="badge badge-danger">Cancelado</span>
+                        {% else %}
+                        <span class="badge badge-warning">Em aberto</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right"><strong>R$ {{ l.valor_liquido|floatformat:2 }}</strong></td>
+                    <td class="text-right">
+                        {% if l.status != "CANCELADO" %}
+                        <form method="post" action="{% url 'rh:cancelar_lancamento' l.pk %}" style="margin: 0;" onsubmit="return confirm('Confirma o cancelamento? A conta a pagar será cancelada e a DRE estornada.');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-danger btn-sm">Cancelar</button>
+                        </form>
+                        {% else %}
+                        <span class="muted">-</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="muted" style="text-align: center; padding: 24px;">
+                        Nenhum lançamento de RH encontrado.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const funcs = JSON.parse(document.getElementById("rh-funcionarios-data").textContent);
+    const funcSel = document.getElementById("id_func_ind");
+    const tipoSel = document.getElementById("id_tipo_ind");
+    const brutoInp = document.getElementById("id_bruto_ind");
+
+    function preencherSugestao() {
+        const f = funcs.find((x) => String(x.id) === funcSel.value);
+        if (!f) return;
+        if (tipoSel.value === "FGTS") {
+            brutoInp.value = parseFloat(f.fgts).toFixed(2);
+        } else if (tipoSel.value === "FOLHA" || tipoSel.value === "DECIMO_TERCEIRO") {
+            brutoInp.value = parseFloat(f.salario_base).toFixed(2);
+        }
+    }
+
+    funcSel.addEventListener("change", preencherSugestao);
+    tipoSel.addEventListener("change", preencherSugestao);
+})();
+</script>
+{% endblock %}
