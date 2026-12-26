@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from contabil.services import contabilizar_venda, estornar_lancamentos_da_venda
@@ -12,7 +12,7 @@ from financeiro.services import (
     gerar_conta_receber_para_venda,
 )
 
-from .models import CaixaPDV, MovimentoCaixaPDV, Venda
+from .models import CaixaPDV, ItemVenda, MovimentoCaixaPDV, Venda
 
 
 def obter_caixa_aberto() -> CaixaPDV | None:
@@ -405,3 +405,82 @@ def cancelar_venda(
         venda_locked.status = Venda.StatusVenda.CANCELADA
         venda_locked.save(update_fields=["status", "atualizado_em"])
         return venda_locked
+
+
+def registrar_venda_pdv(
+    *,
+    itens_payload: list[tuple],
+    cliente=None,
+    forma_pagamento: str = Venda.FormaPagamento.PIX,
+    desconto: Decimal = Decimal("0.00"),
+    observacao: str = "",
+    acao: str = "finalizar",
+    usuario=None,
+    codigo_offline: str | None = None,
+    criado_offline_em=None,
+) -> tuple[Venda, bool]:
+    """
+    Registra uma venda vinda do PDV (online ou fila offline) de forma atômica e
+    idempotente usando `codigo_offline`.
+
+    Retorna `(venda, ja_existia)`.
+    """
+    codigo = (codigo_offline or "").strip() or None
+    if codigo and len(codigo) > 64:
+        raise ValidationError("Código de sincronização offline inválido.")
+
+    if codigo:
+        existente = Venda.objects.filter(codigo_offline=codigo).first()
+        if existente is not None:
+            return existente, True
+
+    if desconto < 0:
+        raise ValidationError("O desconto não pode ser negativo.")
+
+    if forma_pagamento not in Venda.FormaPagamento.values:
+        raise ValidationError("Forma de pagamento inválida.")
+
+    if acao not in ("finalizar", "rascunho"):
+        raise ValidationError("Ação da venda inválida.")
+
+    if not itens_payload:
+        raise ValidationError("Adicione ao menos um produto ao carrinho da venda.")
+
+    try:
+        with transaction.atomic():
+            if codigo:
+                existente = (
+                    Venda.objects.select_for_update()
+                    .filter(codigo_offline=codigo)
+                    .first()
+                )
+                if existente is not None:
+                    return existente, True
+
+            venda = Venda.objects.create(
+                cliente=cliente,
+                forma_pagamento=forma_pagamento,
+                desconto=desconto,
+                observacao=(observacao or "").strip(),
+                usuario=usuario,
+                codigo_offline=codigo,
+                criado_offline_em=criado_offline_em,
+            )
+            for produto, quantidade, preco_unitario in itens_payload:
+                ItemVenda.objects.create(
+                    venda=venda,
+                    produto=produto,
+                    quantidade=quantidade,
+                    preco_unitario=preco_unitario,
+                )
+
+            if acao == "finalizar":
+                venda = finalizar_venda(venda, usuario=usuario)
+            return venda, False
+    except IntegrityError:
+        if codigo:
+            existente = Venda.objects.filter(codigo_offline=codigo).first()
+            if existente is not None:
+                return existente, True
+        raise
+

@@ -9,11 +9,16 @@
         <p class="page-subtitle">
             Cliente: {{ venda.cliente.nome|default:"Consumidor final" }}
             · Criada em {{ venda.criado_em|date:"d/m/Y H:i" }}
+            {% if venda.criado_offline_em %}· Registrada offline em {{ venda.criado_offline_em|date:"d/m/Y H:i" }}{% endif %}
             {% if venda.usuario %}· Vendedor: {{ venda.usuario.get_username }}{% endif %}
         </p>
     </div>
     <div class="actions-row">
+        {% if usuario_somente_caixa %}
+        <a href="{% url 'vendas:nova' %}" class="btn btn-secondary">Voltar ao PDV</a>
+        {% else %}
         <a href="{% url 'vendas:lista' %}" class="btn btn-secondary">Voltar</a>
+        {% endif %}
         <a href="{% url 'vendas:nova' %}" class="btn btn-primary">+ Nova venda</a>
         {% if venda.status == "ABERTA" %}
         <form method="post" action="{% url 'vendas:finalizar' venda.pk %}" style="margin: 0;">
@@ -21,7 +26,7 @@
             <button type="submit" class="btn btn-success">Finalizar e baixar estoque</button>
         </form>
         {% endif %}
-        {% if venda.status != "CANCELADA" %}
+        {% if venda.status != "CANCELADA" and pode_cancelar_venda %}
         <form method="post" action="{% url 'vendas:cancelar' venda.pk %}" style="margin: 0;" onsubmit="return confirm('Confirma o cancelamento desta venda? Se já foi finalizada, o estoque será estornado.');">
             {% csrf_token %}
             <button type="submit" class="btn btn-danger">
