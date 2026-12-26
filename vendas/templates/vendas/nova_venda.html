@@ -3,7 +3,76 @@
 {% block title %}Nova Venda (PDV) | ERP Empresarial{% endblock %}
 
 {% block extra_head %}
+<link rel="manifest" href="{% url 'vendas:pdv_manifest' %}">
+<meta name="theme-color" content="#0f172a">
 <style>
+    .pdv-sync-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 12px 16px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        margin-bottom: 18px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .pdv-sync-bar.is-offline {
+        background: #fef2f2;
+        border-color: #fecaca;
+    }
+    .pdv-sync-bar.is-expired {
+        background: #fffbeb;
+        border-color: #fde68a;
+    }
+    .pdv-sync-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .conn-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 700;
+    }
+    .conn-pill.online { background: var(--success-bg); color: var(--success); }
+    .conn-pill.offline { background: var(--danger-bg); color: var(--danger); }
+    .conn-pill.syncing { background: #dbeafe; color: #1e40af; }
+    .conn-pill.expired { background: var(--warning-bg); color: var(--warning); }
+    .conn-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        display: inline-block;
+        background: currentColor;
+    }
+    .pdv-meta-text {
+        font-size: 0.84rem;
+        color: var(--muted);
+    }
+    .pdv-banner {
+        display: none;
+        padding: 12px 16px;
+        border-radius: 8px;
+        margin-bottom: 16px;
+        border: 1px solid transparent;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .pdv-banner.show { display: flex; }
+    .pdv-banner.success { background: var(--success-bg); color: var(--success); border-color: #bbf7d0; }
+    .pdv-banner.warning { background: var(--warning-bg); color: var(--warning); border-color: #fde68a; }
+    .pdv-banner.danger { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
+    .pdv-banner.info { background: #dbeafe; color: #1e40af; border-color: #bfdbfe; }
     .pdv-layout {
         display: grid;
         grid-template-columns: minmax(310px, 1fr) minmax(420px, 1.55fr);
@@ -57,6 +126,11 @@
         background: var(--danger-bg);
         color: var(--danger);
     }
+    .scanner-feedback.info {
+        display: block;
+        background: #dbeafe;
+        color: #1e40af;
+    }
     .scanner-dica {
         margin-top: 6px;
         font-size: 0.8rem;
@@ -106,7 +180,7 @@
         display: grid;
         grid-template-columns: repeat(4, 1fr);
         gap: 8px;
-        margin-bottom: 14px;
+        margin-bottom: 10px;
     }
     @media (max-width: 600px) {
         .pgto-grid { grid-template-columns: repeat(2, 1fr); }
@@ -132,11 +206,69 @@
     .pgto-info {
         font-size: 0.82rem;
         color: var(--muted);
-        margin-bottom: 14px;
+        margin-bottom: 12px;
     }
+    .troco-box {
+        display: none;
+        padding: 10px 12px;
+        margin-bottom: 14px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface-alt);
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        align-items: end;
+    }
+    .troco-box.show { display: grid; }
+    .troco-valor {
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: var(--success);
+        text-align: right;
+    }
+    .troco-valor.falta { color: var(--danger); }
+    .fila-erro-msg {
+        margin-top: 4px;
+        font-size: 0.82rem;
+        color: var(--danger);
+        font-weight: 500;
+    }
+    .pdv-print-only { display: none; }
     @keyframes flash-row {
         0% { background: #dcfce7; }
         100% { background: transparent; }
+    }
+    @media print {
+        body * { visibility: hidden; }
+        #pdv-comprovante-print,
+        #pdv-comprovante-print * { visibility: visible; }
+        #pdv-comprovante-print {
+            display: block !important;
+            position: fixed;
+            inset: 0;
+            background: #fff;
+            padding: 16px;
+            max-width: 340px;
+            margin: 0 auto;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 12px;
+            color: #000;
+        }
+        #pdv-comprovante-print hr {
+            border: none;
+            border-top: 1px dashed #333;
+            margin: 8px 0;
+        }
+        #pdv-comprovante-print table {
+            width: 100%;
+            font-size: 11px;
+        }
+        #pdv-comprovante-print th,
+        #pdv-comprovante-print td {
+            padding: 3px 2px;
+            border: none;
+            background: transparent;
+        }
     }
 </style>
 {% endblock %}
@@ -145,20 +277,48 @@
 <div class="page-header">
     <div>
         <h1>Nova Venda (PDV)</h1>
-        <p class="page-subtitle">Bipe o código de barras ou digite o nome/SKU do produto; ao finalizar, o estoque é baixado automaticamente.</p>
+        <p class="page-subtitle">Funciona online e offline na mesma tela: bipa código de barras, atualiza preços automaticamente e sincroniza assim que a conexão voltar.</p>
     </div>
-    <div class="actions-row">
-        {% if caixa_aberto %}
-        <a href="{% url 'vendas:caixa' %}" class="btn btn-success">Caixa #{{ caixa_aberto.pk }} Aberto · Sangria / Fechar</a>
-        {% else %}
-        <a href="{% url 'vendas:caixa' %}" class="btn btn-danger">Abrir Caixa do PDV</a>
-        {% endif %}
+    <div class="actions-row" id="pdv-header-actions">
+        <span id="caixa-status-slot">
+            {% if caixa_aberto %}
+            <a href="{% url 'vendas:caixa' %}" class="btn btn-success">Caixa #{{ caixa_aberto.pk }} Aberto · Sangria / Fechar</a>
+            {% else %}
+            <a href="{% url 'vendas:caixa' %}" class="btn btn-danger">Abrir Caixa do PDV</a>
+            {% endif %}
+        </span>
+        {% if not usuario_somente_caixa %}
         <a href="{% url 'financeiro:relatorio_diario' %}" class="btn btn-secondary">Relatório Diário</a>
         <a href="{% url 'vendas:lista' %}" class="btn btn-secondary">Ver vendas</a>
+        {% endif %}
     </div>
 </div>
 
+<div id="pdv-sync-bar" class="pdv-sync-bar" aria-live="polite">
+    <div class="pdv-sync-left">
+        <span id="conn-pill" class="conn-pill online">
+            <span class="conn-dot"></span>
+            <span id="conn-pill-text">Online</span>
+        </span>
+        <span id="pdv-catalogo-meta" class="pdv-meta-text">Catálogo carregado</span>
+        <span id="pdv-pendentes-badge" class="badge badge-warning" style="display: none;"></span>
+        <span id="pdv-conflitos-badge" class="badge badge-danger" style="display: none;"></span>
+    </div>
+    <div class="actions-row">
+        <button type="button" id="btn-atualizar-catalogo" class="btn btn-secondary btn-sm">Atualizar catálogo</button>
+        <button type="button" id="btn-sincronizar-agora" class="btn btn-primary btn-sm" style="display: none;">Sincronizar agora</button>
+        <button type="button" id="btn-instalar-pwa" class="btn btn-secondary btn-sm" style="display: none;">Instalar PDV</button>
+        <a href="{% url 'login' %}?next={% url 'vendas:nova' %}" id="btn-relogin" class="btn btn-danger btn-sm" style="display: none;">Fazer login novamente</a>
+    </div>
+</div>
+
+<div id="pdv-resultado-banner" class="pdv-banner" role="status" aria-live="polite">
+    <div id="pdv-resultado-texto"></div>
+    <div id="pdv-resultado-acoes" class="actions-row"></div>
+</div>
+
 {{ produtos_json|json_script:"produtos-catalogo-data" }}
+{{ catalogo_inicial_json|json_script:"pdv-catalogo-inicial" }}
 
 <div class="pdv-layout">
     <section class="card">
@@ -201,6 +361,17 @@
                 Recebimento à vista: entra imediatamente no caixa do dia no Financeiro.
             </div>
             <input type="hidden" name="forma_pagamento" id="id_forma_pagamento" value="PIX">
+
+            <div id="troco-box" class="troco-box">
+                <div>
+                    <label for="id_valor_recebido">Valor recebido em dinheiro (R$)</label>
+                    <input type="number" id="id_valor_recebido" min="0" step="0.01" placeholder="Ex.: 50.00">
+                </div>
+                <div>
+                    <div class="muted" style="font-size: 0.78rem; text-align: right;">Troco</div>
+                    <div id="troco-valor" class="troco-valor">R$ 0,00</div>
+                </div>
+            </div>
 
             <div class="grid grid-2" style="margin-bottom: 16px;">
                 <div>
@@ -253,57 +424,435 @@
             </div>
 
             <div class="actions-row" style="margin-top: 16px; justify-content: flex-end;">
-                <button type="submit" name="acao" value="rascunho" class="btn btn-secondary">
+                <button type="submit" name="acao" value="rascunho" id="btn-salvar-rascunho" class="btn btn-secondary">
                     Salvar em aberto
                 </button>
-                <button type="submit" name="acao" value="finalizar" class="btn btn-success">
+                <button type="submit" name="acao" value="finalizar" id="btn-finalizar-venda" class="btn btn-success">
                     Finalizar venda e baixar estoque
                 </button>
             </div>
         </form>
     </section>
 </div>
+
+<section id="card-fila-offline" class="card" style="display: none;">
+    <div class="page-header" style="margin-bottom: 12px;">
+        <div>
+            <h2 style="margin: 0;">Fila de Sincronização Offline</h2>
+            <p class="page-subtitle" style="margin-top: 2px;">Vendas gravadas localmente neste computador aguardando envio ou resolução de conflito.</p>
+        </div>
+        <div class="actions-row">
+            <button type="button" id="btn-exportar-fila" class="btn btn-secondary btn-sm">Exportar backup (.json)</button>
+            <button type="button" id="btn-sincronizar-fila-card" class="btn btn-primary btn-sm">Sincronizar pendentes</button>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Código / Hora</th>
+                    <th>Cliente e Itens</th>
+                    <th>Pagamento</th>
+                    <th class="text-right">Total</th>
+                    <th>Status</th>
+                    <th class="text-right">Ações</th>
+                </tr>
+            </thead>
+            <tbody id="fila-offline-tbody"></tbody>
+        </table>
+    </div>
+</section>
+
+<section id="card-historico-pdv" class="card" style="display: none;">
+    <div class="page-header" style="margin-bottom: 12px;">
+        <div>
+            <h2 style="margin: 0;">Últimas Vendas Registradas neste Terminal</h2>
+            <p class="page-subtitle" style="margin-top: 2px;">Histórico rápido das vendas concluídas online ou sincronizadas do modo offline.</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Venda</th>
+                    <th>Horário</th>
+                    <th>Cliente</th>
+                    <th>Pagamento</th>
+                    <th>Origem</th>
+                    <th class="text-right">Total</th>
+                    <th class="text-right">Ações</th>
+                </tr>
+            </thead>
+            <tbody id="historico-pdv-tbody"></tbody>
+        </table>
+    </div>
+</section>
+
+<div id="pdv-comprovante-print" class="pdv-print-only" aria-hidden="true"></div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
 (function () {
-    const catalogo = JSON.parse(document.getElementById("produtos-catalogo-data").textContent);
+    const URLS = {
+        ping: "{% url 'vendas:pdv_ping' %}",
+        catalogo: "{% url 'vendas:pdv_catalogo' %}",
+        sincronizar: "{% url 'vendas:pdv_sincronizar' %}",
+        sw: "{% url 'vendas:pdv_sw' %}",
+        caixa: "{% url 'vendas:caixa' %}",
+        swScope: "{% url 'vendas:lista' %}",
+    };
+
+    const FORMAS_LABELS = {
+        PIX: "PIX",
+        CREDITO: "Cartão de crédito",
+        DEBITO: "Cartão de débito",
+        DINHEIRO: "Dinheiro",
+        BOLETO: "Boleto",
+        OUTROS: "Outros",
+    };
+
+    const DB_NAME = "erp_pdv_hibrido_v1";
+    const DB_VERSION = 1;
+    const INTERVALO_CATALOGO_MS = 30000;
+    const INTERVALO_HEARTBEAT_MS = 12000;
+    const FETCH_TIMEOUT_MS = 8000;
+
+    // ------------------------------------------------------------------
+    // Utilitários seguros
+    // ------------------------------------------------------------------
+    function escapeHtml(texto) {
+        return String(texto == null ? "" : texto)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function formatarMoeda(valor) {
+        return "R$ " + Number(valor || 0).toFixed(2).replace(".", ",");
+    }
+
+    function formatarHoraIso(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "";
+        return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+
+    function formatarDataHoraIso(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "";
+        return d.toLocaleString("pt-BR");
+    }
+
+    function gerarUuid() {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") {
+            return window.crypto.randomUUID();
+        }
+        return "pdv-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+    }
+
+    function obterCsrfToken() {
+        const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        if (match) return decodeURIComponent(match[1]);
+        const inp = document.querySelector('#form-venda input[name="csrfmiddlewaretoken"]');
+        return inp ? inp.value : "";
+    }
+
+    async function fetchComTimeout(url, options, timeoutMs) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs || FETCH_TIMEOUT_MS);
+        try {
+            return await fetch(url, Object.assign({}, options || {}, { signal: controller.signal }));
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Camada de persistência local (IndexedDB com fallback localStorage)
+    // ------------------------------------------------------------------
+    const storage = (function criarStorage() {
+        let dbPromise = null;
+
+        function abrirDb() {
+            if (!("indexedDB" in window)) return Promise.resolve(null);
+            if (!dbPromise) {
+                dbPromise = new Promise((resolve) => {
+                    try {
+                        const req = indexedDB.open(DB_NAME, DB_VERSION);
+                        req.onupgradeneeded = (ev) => {
+                            const db = ev.target.result;
+                            if (!db.objectStoreNames.contains("meta")) {
+                                db.createObjectStore("meta", { keyPath: "chave" });
+                            }
+                            if (!db.objectStoreNames.contains("fila_vendas")) {
+                                db.createObjectStore("fila_vendas", { keyPath: "codigo_offline" });
+                            }
+                            if (!db.objectStoreNames.contains("historico_sync")) {
+                                db.createObjectStore("historico_sync", { keyPath: "codigo_offline" });
+                            }
+                        };
+                        req.onsuccess = () => resolve(req.result);
+                        req.onerror = () => resolve(null);
+                    } catch (_) {
+                        resolve(null);
+                    }
+                });
+            }
+            return dbPromise;
+        }
+
+        function lsKey(store) {
+            return DB_NAME + ":" + store;
+        }
+
+        function lsRead(store) {
+            try {
+                return JSON.parse(localStorage.getItem(lsKey(store)) || "[]");
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function lsWrite(store, arr) {
+            try {
+                localStorage.setItem(lsKey(store), JSON.stringify(arr));
+            } catch (_) {}
+        }
+
+        async function getMeta(chave) {
+            const db = await abrirDb();
+            if (!db) {
+                const item = lsRead("meta").find((x) => x.chave === chave);
+                return item ? item.valor : null;
+            }
+            return new Promise((resolve) => {
+                const tx = db.transaction("meta", "readonly");
+                const req = tx.objectStore("meta").get(chave);
+                req.onsuccess = () => resolve(req.result ? req.result.valor : null);
+                req.onerror = () => resolve(null);
+            });
+        }
+
+        async function setMeta(chave, valor) {
+            const db = await abrirDb();
+            if (!db) {
+                const all = lsRead("meta").filter((x) => x.chave !== chave);
+                all.push({ chave, valor });
+                lsWrite("meta", all);
+                return;
+            }
+            return new Promise((resolve) => {
+                const tx = db.transaction("meta", "readwrite");
+                tx.objectStore("meta").put({ chave, valor });
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => resolve();
+            });
+        }
+
+        async function getAll(storeName) {
+            const db = await abrirDb();
+            if (!db) return lsRead(storeName);
+            return new Promise((resolve) => {
+                const tx = db.transaction(storeName, "readonly");
+                const req = tx.objectStore(storeName).getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => resolve([]);
+            });
+        }
+
+        async function putItem(storeName, item) {
+            const db = await abrirDb();
+            if (!db) {
+                const all = lsRead(storeName).filter((x) => x.codigo_offline !== item.codigo_offline);
+                all.push(item);
+                lsWrite(storeName, all);
+                return;
+            }
+            return new Promise((resolve) => {
+                const tx = db.transaction(storeName, "readwrite");
+                tx.objectStore(storeName).put(item);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => resolve();
+            });
+        }
+
+        async function deleteItem(storeName, key) {
+            const db = await abrirDb();
+            if (!db) {
+                const all = lsRead(storeName).filter((x) => x.codigo_offline !== key);
+                lsWrite(storeName, all);
+                return;
+            }
+            return new Promise((resolve) => {
+                const tx = db.transaction(storeName, "readwrite");
+                tx.objectStore(storeName).delete(key);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => resolve();
+            });
+        }
+
+        return { getMeta, setMeta, getAll, putItem, deleteItem };
+    })();
+
+    // ------------------------------------------------------------------
+    // Elementos de interface
+    // ------------------------------------------------------------------
     const buscaInput = document.getElementById("busca-produto");
     const feedbackEl = document.getElementById("scanner-feedback");
     const catalogoEl = document.getElementById("catalogo-lista");
     const formVenda = document.getElementById("form-venda");
     const tbody = document.getElementById("carrinho-tbody");
     const descontoInput = document.getElementById("id_desconto");
+    const clienteSelect = document.getElementById("id_cliente");
+    const observacaoInput = document.getElementById("id_observacao");
     const subtotalEl = document.getElementById("resumo-subtotal");
     const totalEl = document.getElementById("resumo-total-valor");
     const formaInput = document.getElementById("id_forma_pagamento");
     const pgtoInfoEl = document.getElementById("pgto-info");
+    const trocoBox = document.getElementById("troco-box");
+    const valorRecebidoInput = document.getElementById("id_valor_recebido");
+    const trocoValorEl = document.getElementById("troco-valor");
+    const btnFinalizar = document.getElementById("btn-finalizar-venda");
+    const btnRascunho = document.getElementById("btn-salvar-rascunho");
 
-    document.querySelectorAll(".pgto-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            document.querySelectorAll(".pgto-btn").forEach((b) => b.classList.remove("ativo"));
-            btn.classList.add("ativo");
-            const codigo = btn.dataset.pgto;
-            formaInput.value = codigo;
-            if (codigo === "CREDITO") {
-                pgtoInfoEl.textContent =
-                    "Cartão de crédito: registrado nas vendas do dia e lançado em Contas a Receber (vencimento em 30 dias).";
-            } else {
-                pgtoInfoEl.textContent =
-                    "Recebimento à vista: entra imediatamente no caixa do dia no Financeiro.";
-            }
-            buscaInput.focus();
-        });
-    });
+    const syncBarEl = document.getElementById("pdv-sync-bar");
+    const connPillEl = document.getElementById("conn-pill");
+    const connPillTextEl = document.getElementById("conn-pill-text");
+    const catalogoMetaEl = document.getElementById("pdv-catalogo-meta");
+    const pendentesBadgeEl = document.getElementById("pdv-pendentes-badge");
+    const conflitosBadgeEl = document.getElementById("pdv-conflitos-badge");
+    const btnAtualizarCatalogo = document.getElementById("btn-atualizar-catalogo");
+    const btnSincronizarAgora = document.getElementById("btn-sincronizar-agora");
+    const btnSincronizarFilaCard = document.getElementById("btn-sincronizar-fila-card");
+    const btnExportarFila = document.getElementById("btn-exportar-fila");
+    const btnInstalarPwa = document.getElementById("btn-instalar-pwa");
+    const btnRelogin = document.getElementById("btn-relogin");
+    const caixaStatusSlot = document.getElementById("caixa-status-slot");
+
+    const bannerEl = document.getElementById("pdv-resultado-banner");
+    const bannerTextoEl = document.getElementById("pdv-resultado-texto");
+    const bannerAcoesEl = document.getElementById("pdv-resultado-acoes");
+
+    const cardFilaOffline = document.getElementById("card-fila-offline");
+    const filaOfflineTbody = document.getElementById("fila-offline-tbody");
+    const cardHistoricoPdv = document.getElementById("card-historico-pdv");
+    const historicoPdvTbody = document.getElementById("historico-pdv-tbody");
+    const comprovantePrintEl = document.getElementById("pdv-comprovante-print");
+
+    // ------------------------------------------------------------------
+    // Estado da aplicação
+    // ------------------------------------------------------------------
+    const catalogoInicialRaw = JSON.parse(document.getElementById("pdv-catalogo-inicial").textContent);
+    let catalogo = Array.isArray(catalogoInicialRaw.produtos) ? catalogoInicialRaw.produtos : [];
+    let clientesLista = Array.isArray(catalogoInicialRaw.clientes) ? catalogoInicialRaw.clientes : [];
+    let caixaAbertoAtual = catalogoInicialRaw.caixa_aberto || null;
+    let versaoCatalogoAtual = catalogoInicialRaw.versao_catalogo || "";
+    let catalogoAtualizadoEm = catalogoInicialRaw.atualizado_em || new Date().toISOString();
 
     const carrinho = new Map();
     let filtradosAtuais = [];
     let indiceSelecionado = 0;
     let feedbackTimer = null;
 
-    function formatarMoeda(valor) {
-        return "R$ " + Number(valor || 0).toFixed(2).replace(".", ",");
+    let filaOffline = [];
+    let historicoSync = [];
+    let estadoConexao = navigator.onLine ? "online" : "offline"; // online | offline | syncing | expired
+    let sincronizando = false;
+    let enviandoVenda = false;
+    let deferredInstallPrompt = null;
+
+    // ------------------------------------------------------------------
+    // Status visual de conexão, catálogo e caixa
+    // ------------------------------------------------------------------
+    function atualizarBarraStatus() {
+        syncBarEl.classList.remove("is-offline", "is-expired");
+        btnRelogin.style.display = "none";
+
+        if (sincronizando) {
+            connPillEl.className = "conn-pill syncing";
+            connPillTextEl.textContent = "Sincronizando...";
+        } else if (estadoConexao === "offline") {
+            connPillEl.className = "conn-pill offline";
+            connPillTextEl.textContent = "Offline · Salvando local";
+            syncBarEl.classList.add("is-offline");
+        } else if (estadoConexao === "expired") {
+            connPillEl.className = "conn-pill expired";
+            connPillTextEl.textContent = "Sessão expirada";
+            syncBarEl.classList.add("is-expired");
+            btnRelogin.style.display = "inline-flex";
+        } else {
+            connPillEl.className = "conn-pill online";
+            connPillTextEl.textContent = "Online";
+        }
+
+        const horaTxt = formatarHoraIso(catalogoAtualizadoEm);
+        catalogoMetaEl.textContent =
+            `Catálogo: ${catalogo.length} produto(s)` + (horaTxt ? ` · Atualizado às ${horaTxt}` : "");
+
+        const pendentes = filaOffline.filter((v) => v.status_sync === "PENDENTE");
+        const conflitos = filaOffline.filter((v) => v.status_sync === "CONFLITO");
+
+        if (pendentes.length > 0) {
+            const totalPend = pendentes.reduce((acc, v) => acc + Number(v.total || 0), 0);
+            pendentesBadgeEl.textContent = `${pendentes.length} pendente(s) · ${formatarMoeda(totalPend)}`;
+            pendentesBadgeEl.style.display = "inline-block";
+        } else {
+            pendentesBadgeEl.style.display = "none";
+        }
+
+        if (conflitos.length > 0) {
+            conflitosBadgeEl.textContent = `${conflitos.length} conflito(s)`;
+            conflitosBadgeEl.style.display = "inline-block";
+        } else {
+            conflitosBadgeEl.style.display = "none";
+        }
+
+        btnSincronizarAgora.style.display = filaOffline.length > 0 ? "inline-flex" : "none";
+        btnSincronizarAgora.disabled = sincronizando || estadoConexao === "offline";
+        btnSincronizarFilaCard.disabled = sincronizando || estadoConexao === "offline";
+
+        if (caixaAbertoAtual) {
+            caixaStatusSlot.innerHTML =
+                `<a href="${URLS.caixa}" class="btn btn-success">Caixa #${escapeHtml(caixaAbertoAtual.id)} Aberto · Sangria / Fechar</a>`;
+        } else {
+            caixaStatusSlot.innerHTML =
+                `<a href="${URLS.caixa}" class="btn btn-danger">Abrir Caixa do PDV</a>`;
+        }
+
+        if (estadoConexao === "offline") {
+            btnFinalizar.textContent = "Finalizar venda (Salvar offline)";
+            btnRascunho.textContent = "Salvar em aberto (Offline)";
+        } else {
+            btnFinalizar.textContent = "Finalizar venda e baixar estoque";
+            btnRascunho.textContent = "Salvar em aberto";
+        }
+    }
+
+    function mostrarBanner(tipo, htmlTexto, acoes) {
+        bannerEl.className = "pdv-banner show " + tipo;
+        bannerTextoEl.innerHTML = htmlTexto;
+        bannerAcoesEl.innerHTML = "";
+        (acoes || []).forEach((acao) => {
+            if (acao.href) {
+                const a = document.createElement("a");
+                a.href = acao.href;
+                a.className = "btn btn-sm " + (acao.cls || "btn-secondary");
+                a.textContent = acao.label;
+                bannerAcoesEl.appendChild(a);
+            } else {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "btn btn-sm " + (acao.cls || "btn-secondary");
+                b.textContent = acao.label;
+                b.addEventListener("click", acao.onClick);
+                bannerAcoesEl.appendChild(b);
+            }
+        });
     }
 
     function mostrarFeedback(mensagem, tipo) {
@@ -312,9 +861,240 @@
         if (feedbackTimer) clearTimeout(feedbackTimer);
         feedbackTimer = setTimeout(() => {
             feedbackEl.className = "scanner-feedback";
-        }, 4000);
+        }, 4500);
     }
 
+    // ------------------------------------------------------------------
+    // Estoque projetado descontando vendas pendentes na fila offline
+    // ------------------------------------------------------------------
+    function quantidadeReservadaOffline(produtoId) {
+        let reservada = 0;
+        filaOffline.forEach((venda) => {
+            if (venda.acao !== "finalizar") return;
+            (venda.itens || []).forEach((it) => {
+                if (Number(it.produto_id) === Number(produtoId)) {
+                    reservada += Number(it.quantidade || 0);
+                }
+            });
+        });
+        return +reservada.toFixed(3);
+    }
+
+    function estoqueDisponivelLocal(produto) {
+        const base = parseFloat(produto.estoque_atual) || 0;
+        const reservada = quantidadeReservadaOffline(produto.id);
+        return {
+            base,
+            reservada,
+            projetado: +(base - reservada).toFixed(3),
+        };
+    }
+
+    // ------------------------------------------------------------------
+    // Atualização de catálogo e clientes sem interromper venda em andamento
+    // ------------------------------------------------------------------
+    function atualizarSelectClientes() {
+        const selecionado = clienteSelect.value;
+        clienteSelect.innerHTML = '<option value="">Consumidor final</option>';
+        clientesLista.forEach((c) => {
+            const opt = document.createElement("option");
+            opt.value = String(c.id);
+            opt.textContent = c.nome;
+            clienteSelect.appendChild(opt);
+        });
+        if (selecionado) {
+            clienteSelect.value = selecionado;
+        }
+    }
+
+    async function aplicarSnapshotCatalogo(dados, avisarSeMudou) {
+        if (!dados || !Array.isArray(dados.produtos)) return;
+        const mudou = Boolean(
+            versaoCatalogoAtual && dados.versao_catalogo && dados.versao_catalogo !== versaoCatalogoAtual
+        );
+
+        catalogo = dados.produtos;
+        if (Array.isArray(dados.clientes)) {
+            clientesLista = dados.clientes;
+            atualizarSelectClientes();
+        }
+        caixaAbertoAtual = dados.caixa_aberto || null;
+        versaoCatalogoAtual = dados.versao_catalogo || versaoCatalogoAtual;
+        catalogoAtualizadoEm = dados.atualizado_em || new Date().toISOString();
+
+        // Atualiza dados de estoque/nome nos itens já no carrinho preservando o preço já bipado
+        const mapaPorId = new Map(catalogo.map((p) => [Number(p.id), p]));
+        carrinho.forEach((item, prodId) => {
+            const atualizado = mapaPorId.get(Number(prodId));
+            if (atualizado) {
+                item.produto = atualizado;
+            }
+        });
+
+        await storage.setMeta("catalogo_snapshot", {
+            produtos: catalogo,
+            clientes: clientesLista,
+            caixa_aberto: caixaAbertoAtual,
+            versao_catalogo: versaoCatalogoAtual,
+            atualizado_em: catalogoAtualizadoEm,
+        });
+
+        renderCatalogo(buscaInput.value);
+        if (carrinho.size > 0) {
+            renderCarrinho();
+        }
+        atualizarBarraStatus();
+
+        if (mudou && avisarSeMudou) {
+            mostrarFeedback("Catálogo e preços atualizados automaticamente do servidor.", "info");
+        }
+    }
+
+    async function atualizarCatalogoDoServidor(manual) {
+        try {
+            const resp = await fetchComTimeout(URLS.catalogo, {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: { "X-Requested-With": "XMLHttpRequest" },
+            });
+            if (resp.status === 401 || resp.status === 403) {
+                estadoConexao = "expired";
+                atualizarBarraStatus();
+                return false;
+            }
+            if (!resp.ok) {
+                throw new Error("HTTP " + resp.status);
+            }
+            const dados = await resp.json();
+            estadoConexao = "online";
+            await aplicarSnapshotCatalogo(dados, true);
+            if (manual) {
+                mostrarFeedback("Catálogo atualizado com sucesso!", "ok");
+            }
+            return true;
+        } catch (_) {
+            estadoConexao = "offline";
+            atualizarBarraStatus();
+            if (manual) {
+                mostrarFeedback("Sem conexão no momento. Usando catálogo salvo localmente.", "erro");
+            }
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Pagamento e troco
+    // ------------------------------------------------------------------
+    function calcularTotaisAtuais() {
+        let subtotal = 0;
+        carrinho.forEach((item) => {
+            subtotal += item.quantidade * item.preco_unitario;
+        });
+        const desconto = Math.max(0, parseFloat(descontoInput.value || "0") || 0);
+        const total = Math.max(0, subtotal - desconto);
+        return {
+            subtotal: +subtotal.toFixed(2),
+            desconto: +desconto.toFixed(2),
+            total: +total.toFixed(2),
+        };
+    }
+
+    function atualizarTroco() {
+        if (formaInput.value !== "DINHEIRO") {
+            trocoBox.classList.remove("show");
+            return;
+        }
+        trocoBox.classList.add("show");
+        const { total } = calcularTotaisAtuais();
+        const recebido = parseFloat(valorRecebidoInput.value || "0") || 0;
+        if (!valorRecebidoInput.value) {
+            trocoValorEl.textContent = "R$ 0,00";
+            trocoValorEl.classList.remove("falta");
+            return;
+        }
+        const dif = +(recebido - total).toFixed(2);
+        if (dif < 0) {
+            trocoValorEl.textContent = "Falta " + formatarMoeda(Math.abs(dif));
+            trocoValorEl.classList.add("falta");
+        } else {
+            trocoValorEl.textContent = formatarMoeda(dif);
+            trocoValorEl.classList.remove("falta");
+        }
+    }
+
+    function selecionarFormaPagamento(codigo) {
+        document.querySelectorAll(".pgto-btn").forEach((b) => {
+            b.classList.toggle("ativo", b.dataset.pgto === codigo);
+        });
+        formaInput.value = codigo;
+        if (codigo === "CREDITO") {
+            pgtoInfoEl.textContent =
+                "Cartão de crédito: registrado nas vendas do dia e lançado em Contas a Receber (vencimento em 30 dias).";
+        } else {
+            pgtoInfoEl.textContent =
+                "Recebimento à vista: entra imediatamente no caixa do dia no Financeiro.";
+        }
+        atualizarTroco();
+        salvarRascunhoCarrinho();
+    }
+
+    document.querySelectorAll(".pgto-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            selecionarFormaPagamento(btn.dataset.pgto);
+            if (btn.dataset.pgto === "DINHEIRO") {
+                valorRecebidoInput.focus();
+            } else {
+                buscaInput.focus();
+            }
+        });
+    });
+
+    // ------------------------------------------------------------------
+    // Rascunho automático do carrinho (protege contra F5 acidental)
+    // ------------------------------------------------------------------
+    function salvarRascunhoCarrinho() {
+        const itens = [];
+        carrinho.forEach((item, id) => {
+            itens.push({
+                produto_id: id,
+                quantidade: item.quantidade,
+                preco_unitario: item.preco_unitario,
+            });
+        });
+        storage.setMeta("rascunho_carrinho", {
+            forma_pagamento: formaInput.value,
+            cliente_id: clienteSelect.value,
+            desconto: descontoInput.value,
+            observacao: observacaoInput.value,
+            itens,
+        });
+    }
+
+    async function restaurarRascunhoCarrinho() {
+        const rasc = await storage.getMeta("rascunho_carrinho");
+        if (!rasc || !Array.isArray(rasc.itens) || !rasc.itens.length) return;
+        const mapa = new Map(catalogo.map((p) => [Number(p.id), p]));
+        rasc.itens.forEach((it) => {
+            const prod = mapa.get(Number(it.produto_id));
+            if (prod) {
+                carrinho.set(prod.id, {
+                    produto: prod,
+                    quantidade: Number(it.quantidade) || 1,
+                    preco_unitario: Number(it.preco_unitario),
+                });
+            }
+        });
+        if (rasc.forma_pagamento) selecionarFormaPagamento(rasc.forma_pagamento);
+        if (rasc.cliente_id) clienteSelect.value = String(rasc.cliente_id);
+        if (rasc.desconto != null) descontoInput.value = rasc.desconto;
+        if (rasc.observacao) observacaoInput.value = rasc.observacao;
+        renderCarrinho();
+    }
+
+    // ------------------------------------------------------------------
+    // Busca, leitor de código de barras e carrinho
+    // ------------------------------------------------------------------
     function extrairQuantidadeETermo(entradaBruta) {
         const texto = (entradaBruta || "").trim();
         const match = texto.match(/^(\d+(?:[.,]\d+)?)\s*[*xX]\s*(.+)$/);
@@ -357,25 +1137,29 @@
 
         catalogoEl.innerHTML = "";
         if (!filtradosAtuais.length) {
-            catalogoEl.innerHTML = '<div class="muted" style="padding: 18px; text-align: center;">Nenhum produto encontrado.</div>';
+            catalogoEl.innerHTML =
+                '<div class="muted" style="padding: 18px; text-align: center;">Nenhum produto encontrado.</div>';
             return;
         }
 
         filtradosAtuais.forEach((p, idx) => {
-            const estoque = parseFloat(p.estoque_atual);
-            const badgeClass = estoque <= 0 ? "badge-danger" : (p.estoque_baixo ? "badge-warning" : "badge-success");
+            const est = estoqueDisponivelLocal(p);
+            const badgeClass =
+                est.projetado <= 0 ? "badge-danger" : (p.estoque_baixo ? "badge-warning" : "badge-success");
+            const pendTxt = est.reservada > 0 ? ` (${est.reservada} pend.)` : "";
+
             const item = document.createElement("div");
             item.className = "catalogo-item" + (idx === indiceSelecionado ? " selecionado" : "");
             item.innerHTML = `
                 <div>
-                    <div style="font-weight: 600;">${p.nome}</div>
-                    <div class="muted">SKU: ${p.sku}${p.codigo_barras ? " · EAN: " + p.codigo_barras : ""}</div>
-                    <div style="margin-top: 4px; display: flex; gap: 8px; align-items: center;">
+                    <div style="font-weight: 600;">${escapeHtml(p.nome)}</div>
+                    <div class="muted">SKU: ${escapeHtml(p.sku)}${p.codigo_barras ? " · EAN: " + escapeHtml(p.codigo_barras) : ""}</div>
+                    <div style="margin-top: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                         <strong>${formatarMoeda(p.preco_venda)}</strong>
-                        <span class="badge ${badgeClass}">Estoque: ${estoque.toFixed(3)} ${p.unidade}</span>
+                        <span class="badge ${badgeClass}">Estoque: ${est.projetado.toFixed(3)} ${escapeHtml(p.unidade)}${escapeHtml(pendTxt)}</span>
                     </div>
                 </div>
-                <button type="button" class="btn btn-primary btn-sm" ${estoque <= 0 ? "title='Sem saldo em estoque'" : ""}>+ Adicionar</button>
+                <button type="button" class="btn btn-primary btn-sm" ${est.projetado <= 0 ? "title='Sem saldo em estoque'" : ""}>+ Adicionar</button>
             `;
             item.addEventListener("click", () => {
                 const { quantidade } = extrairQuantidadeETermo(buscaInput.value);
@@ -429,14 +1213,11 @@
     }
 
     function atualizarTotais() {
-        let subtotal = 0;
-        carrinho.forEach((item) => {
-            subtotal += item.quantidade * item.preco_unitario;
-        });
-        const desconto = Math.max(0, parseFloat(descontoInput.value || "0") || 0);
-        const total = Math.max(0, subtotal - desconto);
+        const { subtotal, total } = calcularTotaisAtuais();
         subtotalEl.textContent = "Subtotal: " + formatarMoeda(subtotal);
         totalEl.textContent = formatarMoeda(total);
+        atualizarTroco();
+        salvarRascunhoCarrinho();
     }
 
     function renderCarrinho(destaqueId) {
@@ -457,11 +1238,12 @@
             const tr = document.createElement("tr");
             if (destaqueId === id) tr.className = "item-destaque";
             const sub = item.quantidade * item.preco_unitario;
+            const est = estoqueDisponivelLocal(item.produto);
             tr.innerHTML = `
                 <td>
-                    <input type="hidden" name="produto_id" value="${id}">
-                    <div style="font-weight: 600;">${item.produto.nome}</div>
-                    <div class="muted">SKU: ${item.produto.sku}${item.produto.codigo_barras ? " · EAN: " + item.produto.codigo_barras : ""} · Disponível: ${parseFloat(item.produto.estoque_atual).toFixed(3)}</div>
+                    <input type="hidden" name="produto_id" value="${escapeHtml(id)}">
+                    <div style="font-weight: 600;">${escapeHtml(item.produto.nome)}</div>
+                    <div class="muted">SKU: ${escapeHtml(item.produto.sku)}${item.produto.codigo_barras ? " · EAN: " + escapeHtml(item.produto.codigo_barras) : ""} · Disponível: ${est.projetado.toFixed(3)}</div>
                 </td>
                 <td>
                     <input type="number" name="quantidade" value="${item.quantidade}" min="0.001" step="any" required>
@@ -500,6 +1282,579 @@
         atualizarTotais();
     }
 
+    function limparCarrinho() {
+        carrinho.clear();
+        descontoInput.value = "0.00";
+        observacaoInput.value = "";
+        clienteSelect.value = "";
+        valorRecebidoInput.value = "";
+        renderCarrinho();
+        renderCatalogo(buscaInput.value);
+        storage.setMeta("rascunho_carrinho", null);
+        buscaInput.focus();
+    }
+
+    // ------------------------------------------------------------------
+    // Comprovante não-fiscal (funciona 100% offline!)
+    // ------------------------------------------------------------------
+    function imprimirComprovante(reg) {
+        const titulo = reg.venda_id
+            ? `COMPROVANTE DE VENDA #${reg.venda_id}`
+            : `COMPROVANTE OFFLINE (${String(reg.codigo_offline || "").slice(0, 8).toUpperCase()})`;
+        const statusTxt = reg.venda_id
+            ? "SINCRONIZADA NO ERP"
+            : "REGISTRO LOCAL (AGUARDANDO CONEXÃO)";
+        const linhasItens = (reg.itens || [])
+            .map((it) => {
+                const sub = Number(it.quantidade) * Number(it.preco_unitario);
+                return `
+                    <tr>
+                        <td>${escapeHtml(it.nome || ("Produto #" + it.produto_id))}</td>
+                        <td style="text-align:right;">${Number(it.quantidade).toFixed(3)} x ${formatarMoeda(it.preco_unitario)}</td>
+                        <td style="text-align:right;"><strong>${formatarMoeda(sub)}</strong></td>
+                    </tr>
+                `;
+            })
+            .join("");
+
+        comprovantePrintEl.innerHTML = `
+            <div style="text-align:center;">
+                <strong>ERP EMPRESARIAL · PDV</strong><br>
+                <span>${escapeHtml(titulo)}</span><br>
+                <span>${escapeHtml(formatarDataHoraIso(reg.criado_offline_em || reg.sincronizada_em || new Date().toISOString()))}</span>
+            </div>
+            <hr>
+            <div>Cliente: ${escapeHtml(reg.cliente_nome || "Consumidor final")}</div>
+            <div>Pagamento: ${escapeHtml(FORMAS_LABELS[reg.forma_pagamento] || reg.forma_pagamento)}</div>
+            <div>Status: ${escapeHtml(statusTxt)}</div>
+            <hr>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="text-align:left;">Item</th>
+                        <th style="text-align:right;">Qtd x Unit</th>
+                        <th style="text-align:right;">Sub</th>
+                    </tr>
+                </thead>
+                <tbody>${linhasItens}</tbody>
+            </table>
+            <hr>
+            ${Number(reg.desconto || 0) > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Desconto:</span><span>- ${formatarMoeda(reg.desconto)}</span></div>` : ""}
+            <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:bold;">
+                <span>TOTAL:</span>
+                <span>${formatarMoeda(reg.total)}</span>
+            </div>
+            ${reg.valor_recebido ? `<div style="display:flex;justify-content:space-between;"><span>Recebido:</span><span>${formatarMoeda(reg.valor_recebido)}</span></div>` : ""}
+            ${reg.troco ? `<div style="display:flex;justify-content:space-between;"><span>Troco:</span><span>${formatarMoeda(reg.troco)}</span></div>` : ""}
+            ${reg.observacao ? `<hr><div>Obs.: ${escapeHtml(reg.observacao)}</div>` : ""}
+            <hr>
+            <div style="text-align:center;font-size:10px;">Documento sem valor fiscal · Controle interno</div>
+        `;
+        window.print();
+    }
+
+    // ------------------------------------------------------------------
+    // Renderização da fila offline e histórico do terminal
+    // ------------------------------------------------------------------
+    function renderFilaOffline() {
+        filaOffline.sort((a, b) => String(a.criado_offline_em || "").localeCompare(String(b.criado_offline_em || "")));
+        cardFilaOffline.style.display = filaOffline.length ? "block" : "none";
+        filaOfflineTbody.innerHTML = "";
+
+        filaOffline.forEach((venda) => {
+            const tr = document.createElement("tr");
+            const codigoCurto = String(venda.codigo_offline || "").slice(0, 8).toUpperCase();
+            const resumoItens = (venda.itens || [])
+                .map((it) => `${it.quantidade}x ${it.nome || ("#" + it.produto_id)}`)
+                .join(", ");
+            const isConflito = venda.status_sync === "CONFLITO";
+            const statusHtml = isConflito
+                ? `<span class="badge badge-danger">Conflito</span><div class="fila-erro-msg">${escapeHtml(venda.erro_sync || "Erro na validação")}</div>`
+                : `<span class="badge badge-warning">Aguardando conexão</span>`;
+
+            tr.innerHTML = `
+                <td>
+                    <strong>OFF-${escapeHtml(codigoCurto)}</strong>
+                    <div class="muted">${escapeHtml(formatarDataHoraIso(venda.criado_offline_em))}</div>
+                </td>
+                <td>
+                    <div style="font-weight: 600;">${escapeHtml(venda.cliente_nome || "Consumidor final")}</div>
+                    <div class="muted">${escapeHtml(resumoItens)}</div>
+                </td>
+                <td>${escapeHtml(FORMAS_LABELS[venda.forma_pagamento] || venda.forma_pagamento)}</td>
+                <td class="text-right"><strong>${formatarMoeda(venda.total)}</strong></td>
+                <td>${statusHtml}</td>
+                <td class="text-right">
+                    <div class="actions-row" style="justify-content: flex-end;"></div>
+                </td>
+            `;
+
+            const acoesDiv = tr.querySelector(".actions-row");
+
+            if (isConflito) {
+                const btnTentar = document.createElement("button");
+                btnTentar.type = "button";
+                btnTentar.className = "btn btn-primary btn-sm";
+                btnTentar.textContent = "Tentar novamente";
+                btnTentar.addEventListener("click", async () => {
+                    venda.status_sync = "PENDENTE";
+                    venda.erro_sync = "";
+                    await storage.putItem("fila_vendas", venda);
+                    renderFilaOffline();
+                    atualizarBarraStatus();
+                    sincronizarFila(true);
+                });
+                acoesDiv.appendChild(btnTentar);
+
+                if (venda.acao === "finalizar") {
+                    const btnRasc = document.createElement("button");
+                    btnRasc.type = "button";
+                    btnRasc.className = "btn btn-secondary btn-sm";
+                    btnRasc.textContent = "Salvar em aberto";
+                    btnRasc.title = "Envia para o ERP sem baixar estoque para conferência posterior";
+                    btnRasc.addEventListener("click", async () => {
+                        venda.acao = "rascunho";
+                        venda.observacao = (venda.observacao ? venda.observacao + " | " : "") +
+                            "Salva em aberto após conflito offline: " + (venda.erro_sync || "");
+                        venda.status_sync = "PENDENTE";
+                        venda.erro_sync = "";
+                        await storage.putItem("fila_vendas", venda);
+                        renderFilaOffline();
+                        renderCatalogo(buscaInput.value);
+                        atualizarBarraStatus();
+                        sincronizarFila(true);
+                    });
+                    acoesDiv.appendChild(btnRasc);
+                }
+            }
+
+            const btnImprimir = document.createElement("button");
+            btnImprimir.type = "button";
+            btnImprimir.className = "btn btn-secondary btn-sm";
+            btnImprimir.textContent = "Imprimir";
+            btnImprimir.addEventListener("click", () => imprimirComprovante(venda));
+            acoesDiv.appendChild(btnImprimir);
+
+            const btnRemover = document.createElement("button");
+            btnRemover.type = "button";
+            btnRemover.className = "btn btn-danger btn-sm";
+            btnRemover.textContent = "Remover";
+            btnRemover.addEventListener("click", async () => {
+                if (!confirm("Remover esta venda da fila local? Essa ação não envia a venda ao ERP.")) return;
+                await storage.deleteItem("fila_vendas", venda.codigo_offline);
+                filaOffline = filaOffline.filter((x) => x.codigo_offline !== venda.codigo_offline);
+                renderFilaOffline();
+                renderCatalogo(buscaInput.value);
+                atualizarBarraStatus();
+            });
+            acoesDiv.appendChild(btnRemover);
+
+            filaOfflineTbody.appendChild(tr);
+        });
+    }
+
+    function renderHistoricoPdv() {
+        historicoSync.sort((a, b) => String(b.sincronizada_em || "").localeCompare(String(a.sincronizada_em || "")));
+        cardHistoricoPdv.style.display = historicoSync.length ? "block" : "none";
+        historicoPdvTbody.innerHTML = "";
+
+        historicoSync.slice(0, 15).forEach((reg) => {
+            const tr = document.createElement("tr");
+            const origemBadge = reg.foi_offline
+                ? '<span class="badge badge-info">Sincronizada (Offline)</span>'
+                : '<span class="badge badge-success">Online</span>';
+            tr.innerHTML = `
+                <td><strong>#${escapeHtml(reg.venda_id)}</strong></td>
+                <td>${escapeHtml(formatarDataHoraIso(reg.sincronizada_em))}</td>
+                <td>${escapeHtml(reg.cliente_nome || "Consumidor final")}</td>
+                <td>${escapeHtml(FORMAS_LABELS[reg.forma_pagamento] || reg.forma_pagamento)}</td>
+                <td>${origemBadge}</td>
+                <td class="text-right"><strong>${formatarMoeda(reg.total)}</strong></td>
+                <td class="text-right">
+                    <div class="actions-row" style="justify-content: flex-end;"></div>
+                </td>
+            `;
+            const acoes = tr.querySelector(".actions-row");
+            const btnImp = document.createElement("button");
+            btnImp.type = "button";
+            btnImp.className = "btn btn-secondary btn-sm";
+            btnImp.textContent = "Imprimir";
+            btnImp.addEventListener("click", () => imprimirComprovante(reg));
+            acoes.appendChild(btnImp);
+
+            if (reg.detalhe_url) {
+                const aDet = document.createElement("a");
+                aDet.href = reg.detalhe_url;
+                aDet.className = "btn btn-secondary btn-sm";
+                aDet.textContent = "Detalhes";
+                acoes.appendChild(aDet);
+            }
+            historicoPdvTbody.appendChild(tr);
+        });
+    }
+
+    async function registrarNoHistorico(vendaLocal, resultadoServidor, foiOffline) {
+        const reg = {
+            codigo_offline: vendaLocal.codigo_offline,
+            venda_id: resultadoServidor.venda_id,
+            status: resultadoServidor.status,
+            detalhe_url: resultadoServidor.detalhe_url,
+            forma_pagamento: vendaLocal.forma_pagamento,
+            cliente_nome: vendaLocal.cliente_nome,
+            desconto: vendaLocal.desconto,
+            observacao: vendaLocal.observacao,
+            itens: vendaLocal.itens,
+            total: Number(resultadoServidor.valor_total || vendaLocal.total),
+            valor_recebido: vendaLocal.valor_recebido || 0,
+            troco: vendaLocal.troco || 0,
+            criado_offline_em: vendaLocal.criado_offline_em,
+            sincronizada_em: new Date().toISOString(),
+            foi_offline: Boolean(foiOffline),
+        };
+        await storage.putItem("historico_sync", reg);
+        historicoSync = [reg].concat(historicoSync.filter((x) => x.codigo_offline !== reg.codigo_offline));
+        // Mantém histórico local enxuto (últimas 30 vendas)
+        if (historicoSync.length > 30) {
+            const excedentes = historicoSync.slice(30);
+            historicoSync = historicoSync.slice(0, 30);
+            for (const ex of excedentes) {
+                await storage.deleteItem("historico_sync", ex.codigo_offline);
+            }
+        }
+        renderHistoricoPdv();
+        return reg;
+    }
+
+    // ------------------------------------------------------------------
+    // Envio de venda (Híbrido: Online imediato com fallback Offline automático)
+    // ------------------------------------------------------------------
+    function montarPayloadVendaAtual(acao) {
+        const { subtotal, desconto, total } = calcularTotaisAtuais();
+        if (carrinho.size === 0) {
+            mostrarFeedback("Adicione ao menos um produto ao carrinho antes de finalizar.", "erro");
+            return null;
+        }
+        if (desconto > subtotal) {
+            mostrarFeedback("O desconto não pode ser maior que o subtotal dos itens.", "erro");
+            return null;
+        }
+
+        const itens = [];
+        for (const [prodId, item] of carrinho.entries()) {
+            if (!item.quantidade || item.quantidade <= 0) {
+                mostrarFeedback(`Quantidade inválida para ${item.produto.nome}.`, "erro");
+                return null;
+            }
+            if (item.preco_unitario < 0) {
+                mostrarFeedback(`Preço inválido para ${item.produto.nome}.`, "erro");
+                return null;
+            }
+            itens.push({
+                produto_id: prodId,
+                nome: item.produto.nome,
+                sku: item.produto.sku,
+                quantidade: Number(item.quantidade),
+                preco_unitario: Number(item.preco_unitario).toFixed(2),
+            });
+        }
+
+        const clienteOpt = clienteSelect.options[clienteSelect.selectedIndex];
+        const clienteId = clienteSelect.value ? Number(clienteSelect.value) : null;
+        const clienteNome = clienteId && clienteOpt ? clienteOpt.textContent : "Consumidor final";
+
+        const valorRecebido =
+            formaInput.value === "DINHEIRO" ? (parseFloat(valorRecebidoInput.value || "0") || 0) : 0;
+        const troco =
+            valorRecebido > total ? +(valorRecebido - total).toFixed(2) : 0;
+
+        return {
+            codigo_offline: gerarUuid(),
+            criado_offline_em: new Date().toISOString(),
+            acao: acao === "rascunho" ? "rascunho" : "finalizar",
+            cliente_id: clienteId,
+            cliente_nome: clienteNome,
+            forma_pagamento: formaInput.value,
+            desconto: desconto.toFixed(2),
+            observacao: observacaoInput.value.trim(),
+            itens,
+            total,
+            valor_recebido: valorRecebido,
+            troco,
+            status_sync: "PENDENTE",
+            erro_sync: "",
+        };
+    }
+
+    async function salvarVendaNaFilaOffline(vendaObj, motivoTexto) {
+        await storage.putItem("fila_vendas", vendaObj);
+        filaOffline.push(vendaObj);
+        limparCarrinho();
+        renderFilaOffline();
+        renderCatalogo(buscaInput.value);
+        atualizarBarraStatus();
+
+        const codigoCurto = vendaObj.codigo_offline.slice(0, 8).toUpperCase();
+        mostrarBanner(
+            "warning",
+            `<strong>${escapeHtml(motivoTexto)}</strong> Venda <strong>OFF-${escapeHtml(codigoCurto)}</strong> (${formatarMoeda(vendaObj.total)} · ${escapeHtml(FORMAS_LABELS[vendaObj.forma_pagamento] || vendaObj.forma_pagamento)}) guardada neste computador e pronta para sincronizar automaticamente.`,
+            [
+                {
+                    label: "Imprimir comprovante offline",
+                    cls: "btn-secondary",
+                    onClick: () => imprimirComprovante(vendaObj),
+                },
+            ]
+        );
+    }
+
+    async function enviarVendaHibrida(acao) {
+        if (enviandoVenda) return;
+        const vendaObj = montarPayloadVendaAtual(acao);
+        if (!vendaObj) return;
+
+        enviandoVenda = true;
+        btnFinalizar.disabled = true;
+        btnRascunho.disabled = true;
+
+        try {
+            if (!navigator.onLine || estadoConexao === "offline") {
+                estadoConexao = "offline";
+                await salvarVendaNaFilaOffline(vendaObj, "Sem conexão com a internet.");
+                return;
+            }
+
+            try {
+                const resp = await fetchComTimeout(URLS.sincronizar, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": obterCsrfToken(),
+                        "X-Requested-With": "XMLHttpRequest",
+                    },
+                    body: JSON.stringify({ vendas: [vendaObj] }),
+                });
+
+                if (resp.status === 401 || resp.status === 403) {
+                    estadoConexao = "expired";
+                    await salvarVendaNaFilaOffline(
+                        vendaObj,
+                        "Sessão expirada! Venda protegida localmente — faça login novamente para sincronizar."
+                    );
+                    return;
+                }
+
+                if (resp.status >= 500) {
+                    throw new Error("Servidor indisponível (" + resp.status + ")");
+                }
+
+                const data = await resp.json();
+                const res = (data.resultados || [])[0];
+                if (!res) {
+                    throw new Error("Resposta inválida do servidor.");
+                }
+
+                if (res.ok) {
+                    estadoConexao = "online";
+                    const reg = await registrarNoHistorico(vendaObj, res, false);
+                    limparCarrinho();
+                    if (data.catalogo) {
+                        await aplicarSnapshotCatalogo(data.catalogo, false);
+                    }
+                    const txtStatus =
+                        res.status === "FINALIZADA"
+                            ? `Venda #${res.venda_id} finalizada com sucesso! Estoque baixado automaticamente.`
+                            : `Venda #${res.venda_id} salva em aberto.`;
+                    mostrarBanner(
+                        "success",
+                        `<strong>${escapeHtml(txtStatus)}</strong> Total: <strong>${formatarMoeda(res.valor_total)}</strong> (${escapeHtml(res.forma_pagamento_label)}).`,
+                        [
+                            {
+                                label: "Imprimir comprovante",
+                                cls: "btn-secondary",
+                                onClick: () => imprimirComprovante(reg),
+                            },
+                            {
+                                label: "Ver detalhes",
+                                cls: "btn-primary",
+                                href: res.detalhe_url,
+                            },
+                        ]
+                    );
+                } else {
+                    // Erro de negócio online (ex.: estoque insuficiente): mantém carrinho para ajuste imediato
+                    mostrarBanner(
+                        "danger",
+                        `<strong>Não foi possível concluir a venda:</strong> ${escapeHtml(res.erro || "Verifique os itens.")}`,
+                        []
+                    );
+                    mostrarFeedback(res.erro || "Erro ao validar venda.", "erro");
+                }
+            } catch (_) {
+                // Falha de rede / timeout / servidor offline: fallback automático para fila local
+                estadoConexao = "offline";
+                await salvarVendaNaFilaOffline(vendaObj, "Conexão instável ou offline.");
+            }
+        } finally {
+            enviandoVenda = false;
+            btnFinalizar.disabled = false;
+            btnRascunho.disabled = false;
+            atualizarBarraStatus();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Sincronização automática da fila offline quando a conexão volta
+    // ------------------------------------------------------------------
+    async function sincronizarFila(manual) {
+        if (sincronizando) return;
+        const pendentes = filaOffline.filter((v) => v.status_sync === "PENDENTE");
+        if (!pendentes.length) {
+            if (manual) {
+                mostrarFeedback("Não há vendas pendentes para sincronizar.", "info");
+            }
+            return;
+        }
+
+        sincronizando = true;
+        atualizarBarraStatus();
+
+        try {
+            const resp = await fetchComTimeout(URLS.sincronizar, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": obterCsrfToken(),
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+                body: JSON.stringify({ vendas: pendentes }),
+            }, 15000);
+
+            if (resp.status === 401 || resp.status === 403) {
+                estadoConexao = "expired";
+                mostrarBanner(
+                    "warning",
+                    `<strong>Sessão expirada:</strong> você tem ${pendentes.length} venda(s) salva(s) localmente. Faça login novamente para concluir a sincronização.`,
+                    []
+                );
+                return;
+            }
+            if (!resp.ok) {
+                throw new Error("HTTP " + resp.status);
+            }
+
+            const data = await resp.json();
+            estadoConexao = "online";
+
+            const mapaLocal = new Map(filaOffline.map((v) => [v.codigo_offline, v]));
+            let qtdOk = 0;
+            let qtdConflito = 0;
+
+            for (const res of data.resultados || []) {
+                const local = mapaLocal.get(res.codigo_offline);
+                if (!local) continue;
+
+                if (res.ok) {
+                    qtdOk += 1;
+                    await registrarNoHistorico(local, res, true);
+                    await storage.deleteItem("fila_vendas", local.codigo_offline);
+                    filaOffline = filaOffline.filter((x) => x.codigo_offline !== local.codigo_offline);
+                } else {
+                    qtdConflito += 1;
+                    local.status_sync = "CONFLITO";
+                    local.erro_sync = res.erro || "Erro ao validar venda no servidor.";
+                    await storage.putItem("fila_vendas", local);
+                }
+            }
+
+            if (data.catalogo) {
+                await aplicarSnapshotCatalogo(data.catalogo, false);
+            }
+            renderFilaOffline();
+            renderCatalogo(buscaInput.value);
+
+            if (qtdOk > 0 && qtdConflito === 0) {
+                mostrarBanner(
+                    "success",
+                    `<strong>Conexão restabelecida!</strong> ${qtdOk} venda(s) offline sincronizada(s) com o ERP e estoque atualizado.`,
+                    []
+                );
+            } else if (qtdConflito > 0) {
+                mostrarBanner(
+                    "warning",
+                    `<strong>Sincronização parcial:</strong> ${qtdOk} venda(s) sincronizada(s) e ${qtdConflito} com conflito na fila abaixo para conferência.`,
+                    []
+                );
+            }
+        } catch (_) {
+            estadoConexao = "offline";
+            if (manual) {
+                mostrarFeedback("Ainda sem conexão com o servidor. A fila continua salva localmente.", "erro");
+            }
+        } finally {
+            sincronizando = false;
+            atualizarBarraStatus();
+        }
+    }
+
+    async function verificarConexaoESincronizar() {
+        try {
+            const resp = await fetchComTimeout(URLS.ping, {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: { "X-Requested-With": "XMLHttpRequest" },
+            }, 5000);
+            if (resp.status === 401 || resp.status === 403) {
+                estadoConexao = "expired";
+                atualizarBarraStatus();
+                return;
+            }
+            if (!resp.ok) throw new Error("HTTP " + resp.status);
+
+            const estavaOffline = estadoConexao !== "online";
+            estadoConexao = "online";
+            atualizarBarraStatus();
+
+            if (filaOffline.some((v) => v.status_sync === "PENDENTE")) {
+                await sincronizarFila(false);
+            } else if (estavaOffline) {
+                await atualizarCatalogoDoServidor(false);
+            }
+        } catch (_) {
+            estadoConexao = "offline";
+            atualizarBarraStatus();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Eventos de formulário, busca, leitor USB/Bluetooth e PWA
+    // ------------------------------------------------------------------
+    let acaoSubmit = "finalizar";
+    btnFinalizar.addEventListener("click", () => { acaoSubmit = "finalizar"; });
+    btnRascunho.addEventListener("click", () => { acaoSubmit = "rascunho"; });
+
+    formVenda.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const submitterAcao = (e.submitter && e.submitter.value) || acaoSubmit || "finalizar";
+        enviarVendaHibrida(submitterAcao);
+    });
+
+    btnAtualizarCatalogo.addEventListener("click", () => atualizarCatalogoDoServidor(true));
+    btnSincronizarAgora.addEventListener("click", () => sincronizarFila(true));
+    btnSincronizarFilaCard.addEventListener("click", () => sincronizarFila(true));
+
+    btnExportarFila.addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(filaOffline, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `backup-pdv-offline-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    });
+
     buscaInput.addEventListener("input", (e) => {
         indiceSelecionado = 0;
         renderCatalogo(e.target.value);
@@ -536,7 +1891,6 @@
     });
 
     // Captura global para leitor de código de barras (digitação rápida < 60ms/tecla + Enter)
-    // mesmo quando o foco não está no campo de busca, e atalho F2 para focar a busca.
     let scannerBuffer = "";
     let scannerUltimaTecla = 0;
     const SCANNER_INTERVALO_MAX_MS = 60;
@@ -585,9 +1939,107 @@
     });
 
     descontoInput.addEventListener("input", atualizarTotais);
+    valorRecebidoInput.addEventListener("input", atualizarTroco);
+    clienteSelect.addEventListener("change", salvarRascunhoCarrinho);
+    observacaoInput.addEventListener("input", salvarRascunhoCarrinho);
 
-    renderCatalogo("");
-    buscaInput.focus();
+    window.addEventListener("online", () => {
+        verificarConexaoESincronizar();
+    });
+    window.addEventListener("offline", () => {
+        estadoConexao = "offline";
+        atualizarBarraStatus();
+    });
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && navigator.onLine) {
+            if (filaOffline.some((v) => v.status_sync === "PENDENTE")) {
+                verificarConexaoESincronizar();
+            } else {
+                atualizarCatalogoDoServidor(false);
+            }
+        }
+    });
+
+    // Instalação PWA no PC (Chrome/Edge)
+    window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        btnInstalarPwa.style.display = "inline-flex";
+    });
+    btnInstalarPwa.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        btnInstalarPwa.style.display = "none";
+    });
+
+    if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register(URLS.sw, { scope: URLS.swScope }).catch(() => {});
+    }
+
+    // ------------------------------------------------------------------
+    // Inicialização
+    // ------------------------------------------------------------------
+    async function iniciar() {
+        filaOffline = await storage.getAll("fila_vendas");
+        historicoSync = await storage.getAll("historico_sync");
+
+        // Se a página abriu do cache offline do SW, usa o catálogo mais recente salvo no IndexedDB
+        const cacheSalvo = await storage.getMeta("catalogo_snapshot");
+        if (
+            cacheSalvo &&
+            Array.isArray(cacheSalvo.produtos) &&
+            (!navigator.onLine || (cacheSalvo.atualizado_em && cacheSalvo.atualizado_em > catalogoAtualizadoEm))
+        ) {
+            catalogo = cacheSalvo.produtos;
+            if (Array.isArray(cacheSalvo.clientes)) {
+                clientesLista = cacheSalvo.clientes;
+                atualizarSelectClientes();
+            }
+            caixaAbertoAtual = cacheSalvo.caixa_aberto || null;
+            versaoCatalogoAtual = cacheSalvo.versao_catalogo || versaoCatalogoAtual;
+            catalogoAtualizadoEm = cacheSalvo.atualizado_em || catalogoAtualizadoEm;
+        } else {
+            await storage.setMeta("catalogo_snapshot", {
+                produtos: catalogo,
+                clientes: clientesLista,
+                caixa_aberto: caixaAbertoAtual,
+                versao_catalogo: versaoCatalogoAtual,
+                atualizado_em: catalogoAtualizadoEm,
+            });
+        }
+
+        await restaurarRascunhoCarrinho();
+        renderFilaOffline();
+        renderHistoricoPdv();
+        renderCatalogo("");
+        atualizarBarraStatus();
+        buscaInput.focus();
+
+        if (navigator.onLine) {
+            await verificarConexaoESincronizar();
+            if (estadoConexao === "online") {
+                await atualizarCatalogoDoServidor(false);
+            }
+        }
+
+        // Atualização automática de preços/catálogo enquanto online
+        setInterval(() => {
+            if (!document.hidden && estadoConexao === "online" && !sincronizando) {
+                atualizarCatalogoDoServidor(false);
+            }
+        }, INTERVALO_CATALOGO_MS);
+
+        // Heartbeat de reconexão e sincronização automática
+        setInterval(() => {
+            if (estadoConexao !== "online" || filaOffline.some((v) => v.status_sync === "PENDENTE")) {
+                verificarConexaoESincronizar();
+            }
+        }, INTERVALO_HEARTBEAT_MS);
+    }
+
+    iniciar();
 })();
 </script>
 {% endblock %}

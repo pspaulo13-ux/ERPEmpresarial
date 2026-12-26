@@ -97,11 +97,13 @@ class VendaAdmin(admin.ModelAdmin):
     )
     list_select_related = ("cliente", "usuario")
     list_filter = ("status", "forma_pagamento", "criado_em")
-    search_fields = ("id", "cliente__nome", "observacao")
+    search_fields = ("id", "cliente__nome", "observacao", "codigo_offline")
     autocomplete_fields = ("cliente",)
     date_hierarchy = "criado_em"
     readonly_fields = (
         "status",
+        "codigo_offline",
+        "criado_offline_em",
         "finalizada_em",
         "usuario",
         "criado_em",
@@ -126,6 +128,8 @@ class VendaAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     "status",
+                    "codigo_offline",
+                    "criado_offline_em",
                     "finalizada_em",
                     "usuario",
                     "criado_em",

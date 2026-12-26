@@ -10,7 +10,9 @@
     </div>
     <div class="actions-row">
         <a href="{% url 'vendas:nova' %}" class="btn btn-primary">Ir para o PDV</a>
+        {% if not usuario_somente_caixa %}
         <a href="{% url 'financeiro:relatorio_diario' %}" class="btn btn-secondary">Relatório Financeiro Diário</a>
+        {% endif %}
     </div>
 </div>
 

@@ -251,6 +251,7 @@
         <nav class="navbar-links">
             <a href="{% url 'vendas:nova' %}" class="{% if request.resolver_match.url_name == 'nova' and request.resolver_match.app_name == 'vendas' %}active{% endif %}">Nova Venda (PDV)</a>
             <a href="{% url 'vendas:caixa' %}" class="{% if request.resolver_match.app_name == 'vendas' and 'caixa' in request.resolver_match.url_name %}active{% endif %}">Fechar Caixa PDV</a>
+            {% if not usuario_somente_caixa %}
             <a href="{% url 'vendas:lista' %}" class="{% if request.resolver_match.app_name == 'vendas' and request.resolver_match.url_name not in 'nova,caixa,detalhe_caixa' %}active{% endif %}">Vendas</a>
             <a href="{% url 'compras:nova' %}" class="{% if request.resolver_match.url_name == 'nova' and request.resolver_match.app_name == 'compras' %}active{% endif %}">Entrada de NF</a>
             <a href="{% url 'compras:lista' %}" class="{% if request.resolver_match.app_name == 'compras' and request.resolver_match.url_name != 'nova' %}active{% endif %}">Notas Fiscais</a>
@@ -262,8 +263,12 @@
             <a href="{% url 'contabil:dre' %}" class="{% if request.resolver_match.app_name == 'contabil' and request.resolver_match.url_name in 'dre,index' %}active{% endif %}">DRE</a>
             <a href="{% url 'contabil:lancamentos' %}" class="{% if request.resolver_match.app_name == 'contabil' and request.resolver_match.url_name not in 'dre,index' %}active{% endif %}">Contábil</a>
             <a href="{% url 'admin:index' %}">Admin</a>
+            {% endif %}
         </nav>
         <div class="navbar-user">
+            {% if usuario_somente_caixa %}
+            <span class="badge badge-info">Caixa PDV</span>
+            {% endif %}
             <span>{{ user.get_username }}</span>
             <form method="post" action="{% url 'logout' %}">
                 {% csrf_token %}

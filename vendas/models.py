@@ -229,6 +229,22 @@ class Venda(models.Model):
         related_name="vendas",
         verbose_name="Vendedor",
     )
+    codigo_offline = models.CharField(
+        "Código de sincronização offline",
+        max_length=64,
+        unique=True,
+        null=True,
+        blank=True,
+        db_index=True,
+        editable=False,
+        help_text="UUID gerado pelo PDV para evitar duplicidade na sincronização offline.",
+    )
+    criado_offline_em = models.DateTimeField(
+        "Registrado offline em",
+        null=True,
+        blank=True,
+        editable=False,
+    )
     criado_em = models.DateTimeField("Criado em", auto_now_add=True)
     finalizada_em = models.DateTimeField(
         "Finalizada em",
@@ -242,6 +258,11 @@ class Venda(models.Model):
         ordering = ["-criado_em", "-id"]
         verbose_name = "venda"
         verbose_name_plural = "vendas"
+
+    def save(self, *args, **kwargs):
+        if self.codigo_offline is not None:
+            self.codigo_offline = self.codigo_offline.strip() or None
+        super().save(*args, **kwargs)
 
     def __str__(self):
         nome_cliente = self.cliente.nome if self.cliente_id else "Consumidor final"
